@@ -4,6 +4,13 @@
   "description": "Framework for music commands in discord.js v14 bots",
   "license": "MIT",
   "author": "thenerdoflight",
+  "homepage": "https://github.com/jadestudios/Jukebox/tree/main/packages/jukebox#readme",
+  "bugs": "https://github.com/jadestudios/Jukebox/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jadestudios/Jukebox.git",
+    "directory": "packages/jukebox"
+  },
   "keywords": [
     "discord",
     "music",

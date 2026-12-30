@@ -4,6 +4,13 @@
   "description": "HTTP client with timeouts, retries, size limits and host allowlists, built on fetch",
   "license": "MIT",
   "author": "thenerdoflight",
+  "homepage": "https://github.com/jadestudios/Jukebox/tree/main/packages/fetchquest#readme",
+  "bugs": "https://github.com/jadestudios/Jukebox/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jadestudios/Jukebox.git",
+    "directory": "packages/fetchquest"
+  },
   "keywords": [
     "http",
     "fetch",

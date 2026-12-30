@@ -5,6 +5,12 @@
   "description": "Workspace for @jadestudios/jukebox and the packages it is built from",
   "license": "MIT",
   "author": "thenerdoflight",
+  "homepage": "https://github.com/jadestudios/Jukebox#readme",
+  "bugs": "https://github.com/jadestudios/Jukebox/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jadestudios/Jukebox.git"
+  },
   "engines": {
     "node": ">=26.0.0"
   },

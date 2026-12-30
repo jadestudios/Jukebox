@@ -4,6 +4,13 @@
   "description": "Discord voice connections with DAVE end-to-end encryption",
   "license": "Apache-2.0",
   "author": "thenerdoflight",
+  "homepage": "https://github.com/jadestudios/Jukebox/tree/main/packages/walkie#readme",
+  "bugs": "https://github.com/jadestudios/Jukebox/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jadestudios/Jukebox.git",
+    "directory": "packages/walkie"
+  },
   "keywords": [
     "discord",
     "voice",

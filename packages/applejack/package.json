@@ -4,6 +4,13 @@
   "description": "Reads song, album and playlist metadata from public Apple Music links",
   "license": "MIT",
   "author": "thenerdoflight",
+  "homepage": "https://github.com/jadestudios/Jukebox/tree/main/packages/applejack#readme",
+  "bugs": "https://github.com/jadestudios/Jukebox/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jadestudios/Jukebox.git",
+    "directory": "packages/applejack"
+  },
   "keywords": [
     "apple-music",
     "metadata"

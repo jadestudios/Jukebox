@@ -4,6 +4,13 @@
   "description": "Installs yt-dlp and keeps it up to date",
   "license": "MIT",
   "author": "thenerdoflight",
+  "homepage": "https://github.com/jadestudios/Jukebox/tree/main/packages/roadie#readme",
+  "bugs": "https://github.com/jadestudios/Jukebox/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jadestudios/Jukebox.git",
+    "directory": "packages/roadie"
+  },
   "keywords": [
     "yt-dlp",
     "download",

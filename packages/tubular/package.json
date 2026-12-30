@@ -4,6 +4,13 @@
   "description": "YouTube search, metadata, playlists and audio streams with layered fallbacks",
   "license": "MIT",
   "author": "thenerdoflight",
+  "homepage": "https://github.com/jadestudios/Jukebox/tree/main/packages/tubular#readme",
+  "bugs": "https://github.com/jadestudios/Jukebox/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jadestudios/Jukebox.git",
+    "directory": "packages/tubular"
+  },
   "keywords": [
     "youtube",
     "search",

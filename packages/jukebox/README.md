@@ -1,5 +1,7 @@
 # @jadestudios/jukebox
 
+> **Moving from discord-music-player?** Follow the [migration guide](https://github.com/jadestudios/Jukebox/blob/main/MIGRATING.md).
+
 Music for discord.js v14 bots: queues, playlists, filters and seeking, from YouTube, Spotify and Apple Music links or plain searches.
 
 ```js
