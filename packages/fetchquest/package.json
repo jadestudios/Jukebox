@@ -1,6 +1,6 @@
 {
   "name": "@jadestudios/fetchquest",
-  "version": "1.0.0-alpha.0",
+  "version": "1.0.0",
   "description": "HTTP client with timeouts, retries, size limits and host allowlists, built on fetch",
   "license": "MIT",
   "author": "thenerdoflight",

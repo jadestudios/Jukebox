@@ -1,6 +1,6 @@
 {
   "name": "@jadestudios/applejack",
-  "version": "1.0.0-alpha.0",
+  "version": "1.0.0",
   "description": "Reads song, album and playlist metadata from public Apple Music links",
   "license": "MIT",
   "author": "thenerdoflight",
@@ -32,7 +32,7 @@
     "prepack": "tsc -p ."
   },
   "dependencies": {
-    "@jadestudios/fetchquest": "1.0.0-alpha.0"
+    "@jadestudios/fetchquest": "^1.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",

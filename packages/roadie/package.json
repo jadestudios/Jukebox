@@ -1,6 +1,6 @@
 {
   "name": "@jadestudios/roadie",
-  "version": "1.0.0-alpha.0",
+  "version": "1.0.0",
   "description": "Installs yt-dlp and keeps it up to date",
   "license": "MIT",
   "author": "thenerdoflight",
@@ -33,7 +33,7 @@
     "prepack": "tsc -p ."
   },
   "dependencies": {
-    "@jadestudios/fetchquest": "1.0.0-alpha.0"
+    "@jadestudios/fetchquest": "^1.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",

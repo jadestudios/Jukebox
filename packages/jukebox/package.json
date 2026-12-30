@@ -1,6 +1,6 @@
 {
   "name": "@jadestudios/jukebox",
-  "version": "1.0.0-alpha.0",
+  "version": "1.0.0",
   "description": "Framework for music commands in discord.js v14 bots",
   "license": "MIT",
   "author": "thenerdoflight",
@@ -43,12 +43,12 @@
   },
   "dependencies": {
     "@ffmpeg/core": "0.13.0",
-    "@jadestudios/applejack": "1.0.0-alpha.0",
-    "@jadestudios/blender": "1.0.0-alpha.0",
-    "@jadestudios/roadie": "1.0.0-alpha.0",
-    "@jadestudios/spotter": "1.0.0-alpha.0",
-    "@jadestudios/tubular": "1.0.0-alpha.0",
-    "@jadestudios/walkie": "1.0.0-alpha.0"
+    "@jadestudios/applejack": "^1.0.0",
+    "@jadestudios/blender": "^1.0.0",
+    "@jadestudios/roadie": "^1.0.0",
+    "@jadestudios/spotter": "^1.0.0",
+    "@jadestudios/tubular": "^1.0.0",
+    "@jadestudios/walkie": "^1.0.0"
   },
   "peerDependencies": {
     "discord.js": "^14.18.0"

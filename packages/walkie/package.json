@@ -1,6 +1,6 @@
 {
   "name": "@jadestudios/walkie",
-  "version": "1.0.0-alpha.0",
+  "version": "1.0.0",
   "description": "Discord voice connections with DAVE end-to-end encryption",
   "license": "Apache-2.0",
   "author": "thenerdoflight",
@@ -35,7 +35,7 @@
     "prepack": "tsc -p ."
   },
   "dependencies": {
-    "@jadestudios/blender": "1.0.0-alpha.0",
+    "@jadestudios/blender": "^1.0.0",
     "@snazzah/davey": "^0.1.12"
   },
   "devDependencies": {

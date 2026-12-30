@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0-alpha.0
+## 1.0.0
 
 Hard fork of @jadestudios/discord-music-player 9.1.1-az30, renamed and split into packages.
 
