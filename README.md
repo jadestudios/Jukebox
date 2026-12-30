@@ -1,10 +1,10 @@
 # jukebox
 
+> **Moving from discord-music-player?** Follow the [migration guide](MIGRATING.md).
+
 Music for [discord.js](https://discord.js.org) v14 bots: queues, playlists, filters and seeking, from YouTube, Spotify and Apple Music links or plain searches.
 
-A hard fork of [@jadestudios/discord-music-player](https://github.com/jadestudios/discord-music-player), itself a fork of [Discord Music Player](https://github.com/SushiBtw/discord-music-player) by SushiBtw and Androz. Coming from either one? See [MIGRATING.md](MIGRATING.md).
-
-> **Alpha.** Nothing is published to npm yet, and voice has not been tested against a live Discord server.
+A hard fork of [@jadestudios/discord-music-player](https://github.com/jadestudios/discord-music-player), itself a fork of [Discord Music Player](https://github.com/SushiBtw/discord-music-player) by SushiBtw and Androz.
 
 ## Requirements
 
