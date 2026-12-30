@@ -16,6 +16,10 @@
   "type": "module",
   "exports": {
     ".": {
+      "require": {
+        "types": "./dist-cjs/index.d.ts",
+        "default": "./dist/index.js"
+      },
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }
@@ -23,7 +27,8 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "!dist/.tsbuildinfo"
+    "!dist/.tsbuildinfo",
+    "dist-cjs"
   ],
   "engines": {
     "node": ">=26.0.0"
@@ -32,9 +37,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p .",
+    "build": "tsc -p . && node scripts/commonjs-types.mjs",
     "test": "vitest run",
-    "prepack": "tsc -p ."
+    "prepack": "tsc -p . && node scripts/commonjs-types.mjs"
   },
   "dependencies": {
     "@ffmpeg/core": "0.13.0",

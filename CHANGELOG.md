@@ -20,6 +20,7 @@ Hard fork of @jadestudios/discord-music-player 9.1.1-az30, renamed and split int
 - yt-dlp is downloaded and updated automatically, with the `installYtDlp` and `ytDlpDirectory` options and the `ytDlpReady` and `ytDlpError` events
 - FFmpeg runs as WebAssembly, so it no longer has to be installed
 - DAVE end-to-end encryption, which Discord now requires in voice channels
+- Types for TypeScript bots that compile to CommonJS
 
 ### Fixed
 
