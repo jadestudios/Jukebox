@@ -1,0 +1,48 @@
+{
+  "name": "@jadestudios/walkie",
+  "version": "1.0.0-alpha.0",
+  "description": "Discord voice connections with DAVE end-to-end encryption",
+  "license": "Apache-2.0",
+  "author": "thenerdoflight",
+  "keywords": [
+    "discord",
+    "voice",
+    "audio",
+    "dave"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/.tsbuildinfo",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "vitest run",
+    "prepack": "tsc -p ."
+  },
+  "dependencies": {
+    "@jadestudios/blender": "1.0.0-alpha.0",
+    "@snazzah/davey": "^0.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "@types/ws": "^8.18.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "ws": "^8.22.3"
+  }
+}

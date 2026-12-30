@@ -1,0 +1,40 @@
+{
+  "name": "@jadestudios/fetchquest",
+  "version": "1.0.0-alpha.0",
+  "description": "HTTP client with timeouts, retries, size limits and host allowlists, built on fetch",
+  "license": "MIT",
+  "author": "thenerdoflight",
+  "keywords": [
+    "http",
+    "fetch",
+    "retry"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/.tsbuildinfo"
+  ],
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "vitest run",
+    "prepack": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,41 @@
+# Changelog
+
+## 1.0.0-alpha.0
+
+Hard fork of @jadestudios/discord-music-player 9.1.1-az30, renamed and split into packages.
+
+### Moving from discord-music-player
+
+- The package is now `@jadestudios/jukebox`. It needs Node.js 26 and discord.js 14.18. discord.js 13 is no longer supported.
+- `DMPError`, `DMPErrors` and `DMPErrorMessages` are now `JukeboxError`, `JukeboxErrors` and `JukeboxErrorMessages`.
+- `error` listeners receive the underlying error as a third argument. Without a listener, errors no longer crash the process.
+- `songFirst` fires for the first song only. It used to fire for every song.
+- `Utils.isSongLink` and `Utils.isListLink` are replaced by `Utils.getSongProvider` and `Utils.getListProvider`.
+- The `localAddress` and `ytdlRequestOptions` options are gone. They had no effect.
+- `play()` no longer takes `immediate` and `seek`, which were internal.
+
+### Added
+
+- Fallbacks for searching, video details and playing, the `fallback` event, and the `searchBackends`, `streamBackends`, `alternateUploads` and `customSources` options
+- DAVE end-to-end encryption, which Discord now requires in voice channels
+
+### Fixed
+
+- Seeking used milliseconds as seconds, and did nothing without a filter
+- Skipping while paused got stuck
+- A song that failed to start caused an unhandled rejection
+- Filters piled up each time a song was played again
+- Clearing or shuffling an empty queue added an `undefined` song
+- `leave()` threw without a connection
+- `clientUndeafen` fired for anyone in the channel
+- The queue kept the old channel after the bot was moved
+- Progress bars crashed on live streams
+- Apple Music links did not load, and song links gave the first song of the album
+- Long Spotify and Apple Music lists started every search at once
+
+### Security
+
+- 24 known vulnerabilities in dependencies are gone, 3 of them critical. The runtime tree went from 155 packages to one, plus discord.js.
+- Requests only go to an allowlist of hosts over HTTPS, redirects included
+- FFmpeg and yt-dlp are started without a shell, and never from the working directory
+- Code from YouTube is no longer executed

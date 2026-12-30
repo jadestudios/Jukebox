@@ -1,281 +1,133 @@
-Thank you everyone for your support and bug reports for the past 3 years of me maintaining this fork.
-As you can see, the last update was published almost a year ago, and with that I'll be archiving this repo on September 1 2025.
+# jukebox
 
-# @jadestudios/Discord-Music-Player
+Music for [discord.js](https://discord.js.org) v14 bots: queues, playlists, filters and seeking, from YouTube, Spotify and Apple Music links or plain searches.
 
-[![NPM version](https://img.shields.io/npm/v/@jadestudios/discord-music-player.svg)](https://www.npmjs.com/package/@jadestudios/discord-music-player)
-[![Downloads](https://img.shields.io/npm/dm/@jadestudios/discord-music-player.svg)](https://www.npmjs.com/package/@jadestudios/discord-music-player)
-[![CodeQL](https://github.com/jadestudios/discord-music-player/actions/workflows/codeql-analysis.yml/badge.svg)](https://github.com/jadestudios/discord-music-player/actions/workflows/codeql-analysis.yml)
+A hard fork of [@jadestudios/discord-music-player](https://github.com/jadestudios/discord-music-player), itself a fork of [Discord Music Player](https://github.com/SushiBtw/discord-music-player) by SushiBtw and Androz. Coming from either one? See [CHANGELOG.md](CHANGELOG.md).
 
-This is a fork of Discord Music Player (DMP) by SushiBtw. The reason behind the existence of this fork is as follows: 
+> **Alpha.** Nothing is published to npm yet, and voice has not been tested against a live Discord server.
 
-* Not being actively maintained when ytdl-core was having issues
-* A lot of cases that were not accounted for in the codebase
+## Requirements
 
-This fork will attempt to stay current with upstream. This does not mean that all or any upstream code changes will be utilized.
-Just that Git will say that I am not behind on any commits.
+- Node.js 26 or newer
+- discord.js 14.18 or newer, with the `Guilds` and `GuildVoiceStates` intents
+- **[yt-dlp](https://github.com/yt-dlp/yt-dlp) on `PATH`, strongly recommended.** YouTube currently refuses direct audio requests for most songs, and yt-dlp is what is left. Follow its documentation, including the JavaScript runtime it asks for.
+- [FFmpeg](https://www.ffmpeg.org/download.html) on `PATH`, for filters, seeking, live streams and audio from yt-dlp
 
----
+## Getting started
 
-### Major differences within this fork
-* Using @distube/ytdl-core instead of ytdl-core
-* Using @distube/ytsr instead of node-ytsr
-* Built-in Apple Music link support
-* More search queries to ensure song is valid
-* Changed how seek works in regards of songs on repeat
-* Increased queue stability in case of failed searches
-* Changed how Queue#stop works
-* Added event emits for all errors
-* Changed internal Youtube URL regex
-* Basic filter support - I don't intend to expand more on this
-
----
- 
-
-| Version | Status and Information|
----|---|
-az29 | Latest - Based on DMP 9.1.1
-az28 and below | Deprecated
-
-
----
-### Note: This is the v9 version of Discord Music Player for Discord.JS v13 and v14!
-
-Discord Music Player is a powerful [Node.js](https://nodejs.org) module that allows you to easily implement music commands.
-**Everything** is customizable, and everything can be done using this package - **there are no limitations!**
-
-This package supports YouTube Videos & Playlists, Spotify Songs & Playlists, Apple Music Songs & Playlists.
-
-### Requirements:
-- [Discord.js v14 or v13](https://www.npmjs.com/package/discord.js),
-- [Node.JS v18](https://nodejs.org/),
-
-# Installation
-*Node.JS v18 or newer is required to run this module.*
 ```sh
-npm install --save @jadestudios/discord-music-player
+npm install @jadestudios/jukebox discord.js
 ```
-Install **@discordjs/opus**:
-```sh
-npm install --save @discordjs/opus
-```
-**Install [FFMPEG](https://www.ffmpeg.org/download.html)!**
 
-# Documentation
-**Discord Music Player documentation: [https://discord-music-player.js.org/](https://discord-music-player.js.org/)**
-
-Read the code as well :)
-
-# Getting Started
-**The code bellow, will show you how to use DMP in your code.**
-
-*Please define your **Player** after the **client/bot** definition.*
-
-[!] Remember to include the related voice **Intents** at the client options. [!]
 ```js
-const Discord = require("discord.js");
-const client = new Discord.Client({
-    intents: [Intents.FLAGS.GUILDS, Intents.FLAGS.GUILD_MESSAGES, Intents.FLAGS.GUILD_VOICE_STATES]
+import { Client, GatewayIntentBits } from 'discord.js';
+import { Player } from '@jadestudios/jukebox';
+
+const client = new Client({
+	intents: [
+		GatewayIntentBits.Guilds,
+		GatewayIntentBits.GuildVoiceStates,
+		GatewayIntentBits.GuildMessages,
+		GatewayIntentBits.MessageContent,
+	],
 });
-const settings = {
-    prefix: '!',
-    token: 'YourBotTokenHere'
-};
+const player = new Player(client, { leaveOnEmpty: true });
 
-const { Player } = require("discord-music-player");
-const player = new Player(client, {
-    leaveOnEmpty: false, // This options are optional.
-});
-// You can define the Player as *client.player* to easily access it.
-client.player = player;
-
-client.on("ready", () => {
-    console.log("I am ready to Play with DMP 🎶");
-});
-
-client.login(settings.token);
-```
-
-# Example Usage
-```js
-const { RepeatMode } = require('discord-music-player');
+player
+	.on('songFirst', (queue, song) => console.log(`Playing ${song}`))
+	.on('songChanged', (queue, song) => console.log(`Playing ${song}`))
+	.on('error', (message, queue, cause) => console.error(queue.guild.name, message, cause));
 
 client.on('messageCreate', async (message) => {
-    const args = message.content.slice(settings.prefix.length).trim().split(/ +/g);
-    const command = args.shift();
-    let guildQueue = client.player.getQueue(message.guild.id);
+	if (!message.inGuild() || message.author.bot || !message.content.startsWith('!')) return;
+	const [command, ...args] = message.content.slice(1).trim().split(/ +/);
 
-    if(command === 'play') {
-        let queue = client.player.createQueue(message.guild.id);
-        await queue.join(message.member.voice.channel);
-        let song = await queue.play(args.join(' ')).catch(err => {
-            console.log(err);
-            if(!guildQueue)
-                queue.stop();
-        });
-    }
+	if (command === 'play') {
+		const channel = message.member.voice.channel;
+		if (!channel) return void message.reply('Join a voice channel first.');
+		try {
+			const queue = player.createQueue(message.guild.id);
+			await queue.join(channel);
+			const song = await queue.play(args.join(' '), { requestedBy: message.author });
+			await message.reply(`Added ${song}`);
+		} catch (error) {
+			await message.reply(error.message);
+		}
+		return;
+	}
 
-    if(command === 'playlist') {
-        let queue = client.player.createQueue(message.guild.id);
-        await queue.join(message.member.voice.channel);
-        let song = await queue.playlist(args.join(' ')).catch(err => {
-            console.log(err);
-            if(!guildQueue)
-                queue.stop();
-        });
-    }
+	const queue = player.getQueue(message.guild.id);
+	if (!queue?.isPlaying) return;
+	if (command === 'skip') queue.skip();
+	if (command === 'stop') queue.stop();
+	if (command === 'pause') queue.setPaused(true);
+	if (command === 'resume') queue.setPaused(false);
+	if (command === 'seek') await queue.seek(Number(args[0]) * 1000);
+	if (command === 'volume') queue.setVolume(Number(args[0]));
+	if (command === 'np') await message.reply(`${queue.nowPlaying}\n${queue.createProgressBar()}`);
+});
 
-    if(command === 'skip') {
-        guildQueue.skip();
-    }
-
-    if(command === 'stop') {
-        guildQueue.stop();
-    }
-
-    if(command === 'removeLoop') {
-        guildQueue.setRepeatMode(RepeatMode.DISABLED); // or 0 instead of RepeatMode.DISABLED
-    }
-
-    if(command === 'toggleLoop') {
-        guildQueue.setRepeatMode(RepeatMode.SONG); // or 1 instead of RepeatMode.SONG
-    }
-
-    if(command === 'toggleQueueLoop') {
-        guildQueue.setRepeatMode(RepeatMode.QUEUE); // or 2 instead of RepeatMode.QUEUE
-    }
-
-    if(command === 'setVolume') {
-        guildQueue.setVolume(parseInt(args[0]));
-    }
-
-    if(command === 'seek') {
-        guildQueue.seek(parseInt(args[0]) * 1000);
-    }
-
-    if(command === 'clearQueue') {
-        guildQueue.clearQueue();
-    }
-
-    if(command === 'shuffle') {
-        guildQueue.shuffle();
-    }
-
-    if(command === 'getQueue') {
-        console.log(guildQueue);
-    }
-
-    if(command === 'getVolume') {
-        console.log(guildQueue.volume)
-    }
-
-    if(command === 'nowPlaying') {
-        console.log(`Now playing: ${guildQueue.nowPlaying}`);
-    }
-
-    if(command === 'pause') {
-        guildQueue.setPaused(true);
-    }
-
-    if(command === 'resume') {
-        guildQueue.setPaused(false);
-    }
-
-    if(command === 'remove') {
-        guildQueue.remove(parseInt(args[0]));
-    }
-
-    if(command === 'createProgressBar') {
-        const ProgressBar = guildQueue.createProgressBar();
-        
-        // [======>              ][00:35/2:20]
-        console.log(ProgressBar.prettier);
-    }
-})
+client.login(process.env.DISCORD_TOKEN);
 ```
 
-### Events:
+CommonJS bots can use `require('@jadestudios/jukebox')` as well.
+
+## Queue
+
+| | |
+|---|---|
+| `join(channel)`, `leave()` | Connect and disconnect |
+| `play(search, options)` | Add a link or search. `options`: `index`, `requestedBy`, `data`, `filters`, `timecode` |
+| `playlist(link, options)` | Add a playlist or album. `options`: `maxSongs`, `shuffle`, `index`, `requestedBy`, `data` |
+| `skip()`, `stop()`, `seek(ms)`, `setPaused(state)` | Control the current song |
+| `shuffle()`, `remove(index)`, `clearQueue()` | Change what comes next |
+| `setVolume(0–200)`, `setRepeatMode(mode)` | `RepeatMode.DISABLED`, `SONG` or `QUEUE` |
+| `nowPlaying`, `songs`, `volume`, `paused`, `data` | State |
+
+`Player` options, which `createQueue` also accepts for one queue, are documented in [types.ts](packages/jukebox/src/types.ts), together with every event.
+
+**Never pass text from your users to `filters`.** FFmpeg filters can read files. Let users choose from `StreamFilters` by name instead.
+
+## Fallbacks
+
+Each step is only tried when the ones before it fail. The `fallback` event reports every step that was skipped.
+
+- **Search:** YouTube's API, the YouTube results page, YouTube Music, yt-dlp
+- **Play:** the Android, iOS and Android VR clients, yt-dlp, your own `customSources`, then another upload of the same song
+
+A source that keeps failing moves to the end of the list for ten minutes, so it does not slow every song down. Change the order with `searchBackends` and `streamBackends`, or turn other uploads off with `alternateUploads: false`.
+
+`customSources` lets you play from somewhere other than YouTube:
+
 ```js
-// Init the event listener only once (at the top of your code).
-client.player
-    // Emitted when channel was empty.
-    .on('channelEmpty',  (queue) =>
-        console.log(`Everyone left the Voice Channel, queue ended.`))
-    // Emitted when a song was added to the queue.
-    .on('songAdd',  (queue, song) =>
-        console.log(`Song ${song} was added to the queue.`))
-    // Emitted when a playlist was added to the queue.
-    .on('playlistAdd',  (queue, playlist) =>
-        console.log(`Playlist ${playlist} with ${playlist.songs.length} was added to the queue.`))
-    // Emitted when there was no more music to play.
-    .on('queueDestroyed',  (queue) =>
-        console.log(`The queue was destroyed.`))
-    // Emitted when the queue was destroyed (either by ending or stopping).    
-    .on('queueEnd',  (queue) =>
-        console.log(`The queue has ended.`))
-    // Emitted when a song changed.
-    .on('songChanged', (queue, newSong, oldSong) =>
-        console.log(`${newSong} is now playing.`))
-    // Emitted when a first song in the queue started playing.
-    .on('songFirst',  (queue, song) =>
-        console.log(`Started playing ${song}.`))
-    // Emitted when someone disconnected the bot from the channel.
-    .on('clientDisconnect', (queue) =>
-        console.log(`I was kicked from the Voice Channel, queue ended.`))
-    // Emitted when deafenOnJoin is true and the bot was undeafened
-    .on('clientUndeafen', (queue) =>
-        console.log(`I got undefeanded.`))
-    // Emitted when there was an error in runtime
-    .on('error', (error, queue) => {
-        console.log(`Error: ${error} in ${queue.guild.name}`);
-    });
+const player = new Player(client, {
+	customSources: [async (song, { signal }) => findInMyLibrary(song.name, song.author, signal)], // a stream, or null
+});
 ```
 
-# Passing custom data
+## Packages
 
-### Queue
-While running the `Queue#createQueue()` method you can pass a `options#data` object to hold custom data.
-This can be made in two ways:
-```js
-// Pass custom data
-await player.createQueue(message.guild.id, {
-    data: {
-        queueInitMessage: message,
-        myObject: 'this will stay with the queue :)',
-        more: 'add more... there are no limitations...'
-    }
-});
-// Or by using
-queue.setData({
-    whatever: 'you want :D'
-});
+Each one builds, installs and works without the others, apart from the dependencies listed.
 
-// Access custom data
-let queue = player.getQueue(message.guild.id);
-let initMessage = queue.data.queueInitMessage;
-await initMessage.channel.send(`This message object is hold in Queue :D`);
+| Package | What it does | Depends on |
+|---|---|---|
+| [jukebox](packages/jukebox) | The player | everything below, `discord.js` |
+| [walkie](packages/walkie) | Discord voice with end-to-end encryption | blender, `@snazzah/davey` |
+| [blender](packages/blender) | FFmpeg, Opus, Ogg, WebM and volume | |
+| [tubular](packages/tubular) | YouTube | fetchquest |
+| [spotter](packages/spotter) | Spotify links | fetchquest |
+| [applejack](packages/applejack) | Apple Music links | fetchquest |
+| [fetchquest](packages/fetchquest) | HTTP requests and fallbacks | |
+
+## Development
+
+```sh
+npm ci
+npm run typecheck   # builds every package, then checks the tests
+npm test            # offline
+npm run test:live   # against the real YouTube, Spotify and Apple Music
 ```
 
-### Song or Playlist
-While running the `Queue#play()`/Queue#playlist() method you can pass a `options#data` object to hold custom data.
-This can be made in two ways:
-```js
-// Play the song
-let song = await queue.play('Born in the USA!');
-// Set song data
-song.setData({
-    initMessage: message
-});
+## Licence
 
-// Play the playlist
-let playlist = await queue.playlist('https://www.youtube.com/playlist?list=PLDLGxnP4y2mGKGEqwxWTRkd3HtrrVTMdU');
-// Set playlist data (will set data for each song in the playlist)
-song.setData({
-    initMessage: message
-});
-
-// Access custom data
-let queue = player.getQueue(message.guild.id);
-let { initMessage } = queue.nowPlaying.data;
-await initMessage.channel.send(`This message object is hold in Song :D`);
-```
+MIT, except for `blender` and `walkie`, which are Apache-2.0 because they derive from prism-media and @discordjs/voice. Their NOTICE files list what was changed.

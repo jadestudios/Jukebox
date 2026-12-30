@@ -1,0 +1,78 @@
+import { pipeline, type Readable } from 'node:stream';
+import { FFmpeg } from '@jadestudios/blender';
+import type { Filter } from './types.js';
+
+export interface TranscodeOptions {
+	filters?: readonly Filter[] | undefined;
+	/** Where to start, in milliseconds. */
+	seek?: number;
+}
+
+const OUTPUT = ['-vn', '-f', 's16le', '-ar', '48000', '-ac', '2'];
+
+export function transcodeArguments(source: Readable | string, { filters = [], seek = 0 }: TranscodeOptions): string[] {
+	const input =
+		typeof source === 'string'
+			? // A manifest names more addresses, so keep FFmpeg away from local files and plain HTTP
+				['-protocol_whitelist', 'https,tls,tcp,crypto', '-i', source]
+			: ['-i', '-'];
+	return [
+		'-loglevel',
+		'error',
+		...input,
+		...(seek > 0 ? ['-ss', (seek / 1_000).toFixed(3)] : []),
+		...(filters.length > 0 ? ['-af', filters.join(',')] : []),
+		...OUTPUT,
+	];
+}
+
+/**
+ * Converts audio to s16le PCM at 48kHz, applying filters and seeking on the way.
+ */
+export function transcode(source: Readable | string, options: TranscodeOptions = {}): Readable {
+	const ffmpeg = new FFmpeg({ args: transcodeArguments(source, options) });
+	// Errors reach whoever reads the result, because pipeline destroys FFmpeg with them
+	if (typeof source !== 'string') pipeline(source, ffmpeg, () => {});
+	return ffmpeg;
+}
+
+export const StreamFilters = {
+	bassboost_low: 'bass=g=15:f=110:w=0.3',
+	bassboost: 'bass=g=20:f=110:w=0.3',
+	bassboost_high: 'bass=g=30:f=110:w=0.3',
+	'8D': 'apulsator=hz=0.09',
+	vaporwave: 'aresample=48000,asetrate=48000*0.8',
+	nightcore: 'aresample=48000,asetrate=48000*1.25',
+	phaser: 'aphaser=in_gain=0.4',
+	tremolo: 'tremolo',
+	vibrato: 'vibrato=f=6.5',
+	reverse: 'areverse',
+	treble: 'treble=g=5',
+	normalizer2: 'dynaudnorm=g=101',
+	normalizer: 'acompressor',
+	surrounding: 'surround',
+	pulsator: 'apulsator=hz=1',
+	subboost: 'asubboost',
+	karaoke: 'stereotools=mlev=0.1',
+	flanger: 'flanger',
+	gate: 'agate',
+	haas: 'haas',
+	mcompand: 'mcompand',
+	mono: 'pan=mono|c0=.5*c0+.5*c1',
+	mstlr: 'stereotools=mode=ms>lr',
+	mstrr: 'stereotools=mode=ms>rr',
+	compressor: 'compand=points=-80/-105|-62/-80|-15.4/-15.4|0/-12|20/-7.6',
+	expander: 'compand=attacks=0:points=-80/-169|-54/-80|-49.5/-64.6|-41.1/-41.1|-25.8/-15|-10.8/-4.5|0/0|20/8.3',
+	softlimiter: 'compand=attacks=0:points=-80/-80|-12.4/-12.4|-6/-8|0/-6.8|20/-2.8',
+	chorus: 'chorus=0.7:0.9:55:0.4:0.25:2',
+	chorus2d: 'chorus=0.6:0.9:50|60:0.4|0.32:0.25|0.4:2|1.3',
+	chorus3d: 'chorus=0.5:0.9:50|60|40:0.4|0.32|0.3:0.25|0.4|0.3:2|2.3|1.3',
+	fadein: 'afade=t=in:ss=0:d=10',
+	dim: `afftfilt="'real=re * (1-clip((b/nb)*b,0,1))':imag='im * (1-clip((b/nb)*b,0,1))'"`,
+	earrape: 'channelsplit,sidechaingate=level_in=64',
+	echo: 'aecho=0.8:0.9:1000:0.3',
+	lowpass: 'lowpass',
+	highpass: 'highpass'
+} as const satisfies Record<string, Filter>;
+
+export type StreamFiltersName = keyof typeof StreamFilters;

@@ -1,0 +1,56 @@
+{
+  "name": "@jadestudios/blender",
+  "version": "1.0.0-alpha.0",
+  "description": "Audio streams for Node.js: FFmpeg, Ogg and WebM demuxing, Opus and volume",
+  "license": "Apache-2.0",
+  "author": "thenerdoflight",
+  "keywords": [
+    "audio",
+    "opus",
+    "ffmpeg",
+    "webm",
+    "ogg"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/.tsbuildinfo",
+    "vendor",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "vitest run",
+    "prepack": "tsc -p ."
+  },
+  "peerDependencies": {
+    "@discordjs/opus": ">=0.10.0",
+    "ffmpeg-static": ">=5.2.0"
+  },
+  "peerDependenciesMeta": {
+    "@discordjs/opus": {
+      "optional": true
+    },
+    "ffmpeg-static": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

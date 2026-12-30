@@ -3,7 +3,7 @@ name: Feature Request
 about: Suggest an idea for this project
 title: "[FR]"
 labels: Feature Request
-assignees: SushiBtw
+assignees: ''
 
 ---
 
