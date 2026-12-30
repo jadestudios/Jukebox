@@ -16,6 +16,9 @@ export class Player extends EventEmitter<PlayerEvents> {
 	/** Keeps yt-dlp up to date, unless `installYtDlp` is off or `YTDLP_PATH` is set. */
 	public readonly ytDlp: YtDlpManager | undefined;
 
+	/** Queues that are about to leave because nobody else is in the channel. */
+	private readonly emptyCountdowns = new WeakMap<Queue, NodeJS.Timeout>();
+
 	public constructor(
 		public readonly client: Client,
 		options: PlayerOptions = {},
@@ -87,11 +90,22 @@ export class Player extends EventEmitter<PlayerEvents> {
 
 		if (!leaveOnEmpty || oldState.channelId === newState.channelId) return;
 		const isEmpty = () => (queue.connection?.channel.members.size ?? 0) <= 1;
-		if (!isEmpty()) return;
-		setTimeout(() => {
-			if (queue.destroyed || !isEmpty()) return;
-			queue.leave();
-			this.emit('channelEmpty', queue);
-		}, timeout);
+		const countdown = this.emptyCountdowns.get(queue);
+		if (!isEmpty()) {
+			clearTimeout(countdown);
+			this.emptyCountdowns.delete(queue);
+			return;
+		}
+
+		if (countdown) return;
+		this.emptyCountdowns.set(
+			queue,
+			setTimeout(() => {
+				this.emptyCountdowns.delete(queue);
+				if (queue.destroyed || !isEmpty()) return;
+				queue.leave();
+				this.emit('channelEmpty', queue);
+			}, timeout),
+		);
 	}
 }

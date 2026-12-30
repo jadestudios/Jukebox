@@ -16,6 +16,11 @@ export type CustomSource = (song: Song, options: { quality: 'high' | 'low'; sign
 export interface PlayerOptions {
 	/** Play another upload of the same song when the requested one is unavailable. Defaults to `true`. */
 	alternateUploads?: boolean;
+	/**
+	 * How long songs fade into each other, in milliseconds. Defaults to 0, which turns it off. Live streams and
+	 * repeating a single song do not fade, and short songs fade for less.
+	 */
+	crossfade?: number;
 	/** Extra places to get audio from, tried in order when YouTube does not work. */
 	customSources?: readonly CustomSource[];
 	/** Deafen the bot when it joins. Defaults to `false`. */
@@ -48,6 +53,7 @@ export type ResolvedPlayerOptions = Pick<PlayerOptions, 'searchBackends' | 'stre
 
 export const DefaultPlayerOptions: ResolvedPlayerOptions = {
 	alternateUploads: true,
+	crossfade: 0,
 	customSources: [],
 	deafenOnJoin: false,
 	installYtDlp: true,

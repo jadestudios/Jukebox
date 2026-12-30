@@ -1,5 +1,17 @@
 # Changelog
 
+## jukebox 1.1.0
+
+### Added
+
+- Songs can fade into each other, with the `crossfade` option, `Queue#crossfade` and `Queue#setCrossfade()`. The next song is opened early, so there is no gap between them. It is off by default.
+
+### Fixed
+
+- Playing something after `stop()` did not cancel the countdown for leaving, so stopping again could make the bot leave much too early
+- The bot could leave while a song was being looked up
+- The countdown for an empty channel was not reset when someone came back
+
 ## 1.0.0
 
 Hard fork of @jadestudios/discord-music-player 9.1.1-az30, renamed and split into packages.

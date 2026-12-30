@@ -1,5 +1,5 @@
 import { pipeline, type Readable } from 'node:stream';
-import { FFmpeg } from '@jadestudios/blender';
+import { FFmpeg, opus } from '@jadestudios/blender';
 import type { Filter } from './types.js';
 
 export interface TranscodeOptions {
@@ -30,6 +30,15 @@ export function transcode(source: Readable, options: TranscodeOptions = {}): Rea
 	// Errors reach whoever reads the result, because pipeline destroys FFmpeg with them
 	pipeline(source, ffmpeg, () => {});
 	return ffmpeg;
+}
+
+/**
+ * Unpacks and decodes WebM with Opus to s16le PCM at 48kHz, which needs no FFmpeg.
+ */
+export function decodeWebm(source: Readable): Readable {
+	const decoder = new opus.Decoder({ rate: 48_000, channels: 2, frameSize: 960 });
+	pipeline(source, new opus.WebmDemuxer(), decoder, () => {});
+	return decoder;
 }
 
 export const StreamFilters = {
