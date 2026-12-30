@@ -97,11 +97,25 @@ export async function getVideoWithYtDlp(id: string, signal?: AbortSignal): Promi
 	return toVideo(await readJson(['-J', '--', watchUrl(assertVideoId(id))], signal));
 }
 
+const STREAM_ATTEMPTS = 3;
+/** YouTube refuses some downloads at random. The same video usually works right after. */
+const TEMPORARY = /HTTP Error (403|429|5\d\d)/;
+
 /**
  * Streams audio through yt-dlp. Resolves once the first bytes have arrived. The signal only cancels the start:
  * after that, destroying the stream ends the process.
  */
 export async function streamWithYtDlp(id: string, quality: 'high' | 'low', signal?: AbortSignal): Promise<Readable> {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await openStream(id, quality, signal);
+		} catch (error) {
+			if (signal?.aborted || attempt >= STREAM_ATTEMPTS || !TEMPORARY.test((error as Error).message)) throw error;
+		}
+	}
+}
+
+async function openStream(id: string, quality: 'high' | 'low', signal?: AbortSignal): Promise<Readable> {
 	const format = quality === 'high' ? 'bestaudio/best' : 'worstaudio/worst';
 	const { child, reason } = start(['-f', format, '-o', '-', '--', watchUrl(assertVideoId(id))]);
 	// yt-dlp's output closes before its exit code is known. Ending on the code instead keeps a download that

@@ -362,6 +362,21 @@ describe('yt-dlp', () => {
 		await vi.waitFor(() => expect(children.at(-1)!.signalCode).toBe('SIGKILL'));
 	});
 
+	test('tries again after a temporary refusal only', async () => {
+		serve({});
+		const marker = JSON.stringify(join(directory, 'tried'));
+		install(`const fs = require('node:fs');
+			if (fs.existsSync(${marker})) process.stdout.write('audio');
+			else { fs.writeFileSync(${marker}, ''); console.error('ERROR: HTTP Error 403: Forbidden'); process.exitCode = 1; }`);
+		const { value } = await getAudioStream(ID, { backends: ['yt-dlp'] });
+		expect(String(await collect(value.source))).toBe('audio');
+
+		const before = children.length;
+		install("console.error('ERROR: Private video'); process.exitCode = 1");
+		await expect(getAudioStream(ID, { backends: ['yt-dlp'] })).rejects.toThrow('Private video');
+		expect(children.length).toBe(before + 1);
+	});
+
 	test('reports a download that dies halfway', async () => {
 		serve({});
 		install("process.stdout.write('audio', () => setTimeout(() => { console.error('ERROR: lost'); process.exit(1); }, 50))");
