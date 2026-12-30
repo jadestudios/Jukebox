@@ -1,0 +1,42 @@
+{
+  "name": "@jadestudios/spotter",
+  "version": "1.0.0-alpha.0",
+  "description": "Reads track, album and playlist metadata from public Spotify links",
+  "license": "MIT",
+  "author": "thenerdoflight",
+  "keywords": [
+    "spotify",
+    "metadata"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/.tsbuildinfo"
+  ],
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "vitest run",
+    "prepack": "tsc -p ."
+  },
+  "dependencies": {
+    "@jadestudios/fetchquest": "1.0.0-alpha.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

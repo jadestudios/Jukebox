@@ -1,0 +1,36 @@
+{
+  "name": "jukebox-workspace",
+  "private": true,
+  "type": "module",
+  "description": "Workspace for @jadestudios/jukebox and the packages it is built from",
+  "license": "MIT",
+  "author": "thenerdoflight",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "workspaces": [
+    "packages/fetchquest",
+    "packages/blender",
+    "packages/walkie",
+    "packages/tubular",
+    "packages/roadie",
+    "packages/spotter",
+    "packages/applejack",
+    "packages/jukebox"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run build && tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "test:live": "node scripts/live-check.mjs",
+    "audit": "npm audit --omit=dev"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "discord.js": "^14.29.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "ws": "^8.22.3",
+    "@types/ws": "^8.18.1"
+  }
+}
