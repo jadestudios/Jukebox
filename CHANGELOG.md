@@ -6,6 +6,8 @@ Hard fork of @jadestudios/discord-music-player 9.1.1-az30, renamed and split int
 
 ### Moving from discord-music-player
 
+See [MIGRATING.md](MIGRATING.md) for the steps.
+
 - The package is now `@jadestudios/jukebox`. It needs Node.js 26 and discord.js 14.18. discord.js 13 is no longer supported.
 - `DMPError`, `DMPErrors` and `DMPErrorMessages` are now `JukeboxError`, `JukeboxErrors` and `JukeboxErrorMessages`.
 - `error` listeners receive the underlying error as a third argument. Without a listener, errors no longer crash the process.
