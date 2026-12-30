@@ -32,7 +32,7 @@ function serve(routes: Record<string, Handler>) {
 	vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
 		const json = init.body ? JSON.parse(String(init.body)) : undefined;
 		const client: string | undefined = json?.context.client.clientName;
-		const path = url.hostname.endsWith('googlevideo.com') ? `media:${url.pathname}` : url.pathname.replace('/youtubei/v1/', '');
+		const path = url.hostname.endsWith('.googlevideo.com') ? `media:${url.pathname}` : url.pathname.replace('/youtubei/v1/', '');
 		const key = client && routes[`${path}:${client}`] ? `${path}:${client}` : path;
 		requests.push(client ? `${path}:${client}` : path);
 		return routes[key]?.(url, { ...init, json }) ?? new Response('', { status: 404 });
