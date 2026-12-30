@@ -13,14 +13,21 @@ const MAX_OUTPUT = 32 * 1024 * 1024;
 const BASE_ARGS = ['--ignore-config', '--no-warnings', '--no-progress', '--no-playlist'];
 
 let cached: string | null | undefined;
+let chosen: string | undefined;
 
-/** Finds yt-dlp through `YTDLP_PATH` or the absolute entries of PATH. */
+/** Uses the yt-dlp at this path from now on, unless `YTDLP_PATH` is set. `undefined` undoes that. */
+export function setYtDlpPath(path: string | undefined): void {
+	chosen = path;
+	cached = undefined;
+}
+
+/** Finds yt-dlp through `YTDLP_PATH`, the path that was set, or the absolute entries of PATH. */
 export function findYtDlp(refresh = false): string | null {
 	if (cached !== undefined && !refresh) return cached;
 	const file = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
 	const options = (process.env.PATH ?? '').split(delimiter).filter(isAbsolute);
 	cached =
-		[process.env.YTDLP_PATH, ...options.map((dir) => join(dir, file))].find((path) => {
+		[process.env.YTDLP_PATH, chosen, ...options.map((dir) => join(dir, file))].find((path) => {
 			try {
 				if (!path) return false;
 				accessSync(path, constants.X_OK);
@@ -97,27 +104,41 @@ export async function getVideoWithYtDlp(id: string, signal?: AbortSignal): Promi
 	return toVideo(await readJson(['-J', '--', watchUrl(assertVideoId(id))], signal));
 }
 
+/** Gets the address of a live stream's playlist. yt-dlp itself would need FFmpeg to follow it. */
+export async function locateLiveWithYtDlp(id: string, signal?: AbortSignal): Promise<string> {
+	const { manifest_url: manifest } = await readJson(['-f', 'ba/b', '-J', '--', watchUrl(assertVideoId(id))], signal);
+	if (typeof manifest !== 'string') throw new Error('The live stream has no HLS manifest');
+	return manifest;
+}
+
 const STREAM_ATTEMPTS = 3;
+/** Lets yt-dlp solve YouTube's challenges with this Node.js. By itself it only looks for Deno. */
+const NODE_RUNTIME = ['--js-runtimes', `node:${process.execPath}`];
 /** YouTube refuses some downloads at random. The same video usually works right after. */
 const TEMPORARY = /HTTP Error (403|429|5\d\d)/;
+const PERMANENT = /private video|members-only|has been removed|no longer available|not available in your country|took too long|ffmpeg/i;
 
 /**
  * Streams audio through yt-dlp. Resolves once the first bytes have arrived. The signal only cancels the start:
  * after that, destroying the stream ends the process.
  */
 export async function streamWithYtDlp(id: string, quality: 'high' | 'low', signal?: AbortSignal): Promise<Readable> {
+	let args: string[] = [];
 	for (let attempt = 1; ; attempt++) {
 		try {
-			return await openStream(id, quality, signal);
+			return await openStream(id, quality, args, signal);
 		} catch (error) {
-			if (signal?.aborted || attempt >= STREAM_ATTEMPTS || !TEMPORARY.test((error as Error).message)) throw error;
+			const { message } = error as Error;
+			if (signal?.aborted || attempt >= STREAM_ATTEMPTS || args.length > 0 || PERMANENT.test(message)) throw error;
+			// Solving challenges takes several seconds, so just try again if that is likely to be enough
+			if (attempt > 1 || !TEMPORARY.test(message)) args = NODE_RUNTIME;
 		}
 	}
 }
 
-async function openStream(id: string, quality: 'high' | 'low', signal?: AbortSignal): Promise<Readable> {
+async function openStream(id: string, quality: 'high' | 'low', args: string[], signal?: AbortSignal): Promise<Readable> {
 	const format = quality === 'high' ? 'bestaudio/best' : 'worstaudio/worst';
-	const { child, reason } = start(['-f', format, '-o', '-', '--', watchUrl(assertVideoId(id))]);
+	const { child, reason } = start([...args, '-f', format, '-o', '-', '--', watchUrl(assertVideoId(id))]);
 	// yt-dlp's output closes before its exit code is known. Ending on the code instead keeps a download that
 	// dies halfway from looking like the end of the song.
 	const output = new PassThrough();

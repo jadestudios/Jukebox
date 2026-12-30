@@ -2,9 +2,11 @@
 // Not part of `npm test`, because it needs the network and depends on what the services answer today.
 import { getList as appleList, getSong, parseLink as parseApple } from '@jadestudios/applejack';
 import { opus } from '@jadestudios/blender';
+import { ensureYtDlp } from '@jadestudios/roadie';
 import { getList as spotifyList, getTrack, parseLink as parseSpotify } from '@jadestudios/spotter';
-import { getAudioStream, getPlaylist, getVideo, search, SEARCH_BACKENDS, STREAM_BACKENDS } from '@jadestudios/tubular';
+import { getAudioStream, getPlaylist, getVideo, search, SEARCH_BACKENDS, setYtDlpPath, STREAM_BACKENDS } from '@jadestudios/tubular';
 
+if (!process.env.YTDLP_PATH) setYtDlpPath((await ensureYtDlp()).path);
 const signal = AbortSignal.timeout(50_000);
 // Ordinary songs. Clips under a megabyte and a few famous videos play even when YouTube refuses everything else.
 const SONGS = ['FGBhQbmPwH8', 'fJ9rUzIMcZQ', '4NRXx6U8ABQ'];

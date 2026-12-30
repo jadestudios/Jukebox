@@ -10,8 +10,8 @@ A hard fork of [@jadestudios/discord-music-player](https://github.com/jadestudio
 
 - Node.js 26 or newer
 - discord.js 14.18 or newer, with the `Guilds` and `GuildVoiceStates` intents
-- **[yt-dlp](https://github.com/yt-dlp/yt-dlp) on `PATH`, strongly recommended.** YouTube currently refuses direct audio requests for most songs, and yt-dlp is what is left. Follow its documentation, including the JavaScript runtime it asks for.
-- [FFmpeg](https://www.ffmpeg.org/download.html) on `PATH`, for filters, seeking, live streams and audio from yt-dlp
+
+Nothing else needs to be installed. jukebox downloads [yt-dlp](https://github.com/yt-dlp/yt-dlp) when the player is created and updates it every day, and runs [FFmpeg as WebAssembly](https://github.com/ffmpegwasm/ffmpeg.wasm).
 
 ## Getting started
 
@@ -86,7 +86,7 @@ CommonJS bots can use `require('@jadestudios/jukebox')` as well.
 
 `Player` options, which `createQueue` also accepts for one queue, are documented in [types.ts](packages/jukebox/src/types.ts), together with every event.
 
-**Never pass text from your users to `filters`.** FFmpeg filters can read files. Let users choose from `StreamFilters` by name instead.
+**Never pass text from your users to `filters`.** An installed FFmpeg lets filters read files. Let users choose from `StreamFilters` by name instead.
 
 ## Fallbacks
 
@@ -105,16 +105,32 @@ const player = new Player(client, {
 });
 ```
 
+## yt-dlp and FFmpeg
+
+YouTube currently refuses direct audio requests for most songs, and yt-dlp is what gets those. It comes from its official GitHub releases, is only used if it matches the published checksum and starts, and is kept in the user's cache folder. The `ytDlpReady` and `ytDlpError` events report how that went.
+
+| To | Do this |
+|---|---|
+| Use your own yt-dlp | Set `YTDLP_PATH` |
+| Turn the download off | `installYtDlp: false`. yt-dlp is then only used if it is on `PATH` |
+| Keep it somewhere else | `ytDlpDirectory: '/some/folder'` |
+| Use an installed FFmpeg | Set `FFMPEG_PATH` |
+
+If a song does not work the simple way, yt-dlp solves YouTube's challenges with the Node.js your bot runs on, so Deno is not needed.
+
+Each song that goes through FFmpeg uses about 50 MB of memory while it plays. An installed FFmpeg uses less.
+
 ## Packages
 
 Each one builds, installs and works without the others, apart from the dependencies listed.
 
 | Package | What it does | Depends on |
 |---|---|---|
-| [jukebox](packages/jukebox) | The player | everything below, `discord.js` |
+| [jukebox](packages/jukebox) | The player | everything below, `@ffmpeg/core`, `discord.js` |
 | [walkie](packages/walkie) | Discord voice with end-to-end encryption | blender, `@snazzah/davey` |
-| [blender](packages/blender) | FFmpeg, Opus, Ogg, WebM and volume | |
+| [blender](packages/blender) | FFmpeg, Opus, Ogg, WebM and volume | `@ffmpeg/core` (optional) |
 | [tubular](packages/tubular) | YouTube | fetchquest |
+| [roadie](packages/roadie) | Installs and updates yt-dlp | fetchquest |
 | [spotter](packages/spotter) | Spotify links | fetchquest |
 | [applejack](packages/applejack) | Apple Music links | fetchquest |
 | [fetchquest](packages/fetchquest) | HTTP requests and fallbacks | |
@@ -131,3 +147,5 @@ npm run test:live   # against the real YouTube, Spotify and Apple Music
 ## Licence
 
 MIT, except for `blender` and `walkie`, which are Apache-2.0 because they derive from prism-media and @discordjs/voice. Their NOTICE files list what was changed.
+
+`@ffmpeg/core`, which jukebox installs, is GPL-2.0-or-later. That matters if you distribute your bot together with its dependencies. To avoid it, leave that package out and use an installed FFmpeg.

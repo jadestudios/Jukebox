@@ -13,6 +13,7 @@
     "packages/blender",
     "packages/walkie",
     "packages/tubular",
+    "packages/roadie",
     "packages/spotter",
     "packages/applejack",
     "packages/jukebox"

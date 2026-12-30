@@ -10,16 +10,12 @@ export interface TranscodeOptions {
 
 const OUTPUT = ['-vn', '-f', 's16le', '-ar', '48000', '-ac', '2'];
 
-export function transcodeArguments(source: Readable | string, { filters = [], seek = 0 }: TranscodeOptions): string[] {
-	const input =
-		typeof source === 'string'
-			? // A manifest names more addresses, so keep FFmpeg away from local files and plain HTTP
-				['-protocol_whitelist', 'https,tls,tcp,crypto', '-i', source]
-			: ['-i', '-'];
+export function transcodeArguments({ filters = [], seek = 0 }: TranscodeOptions): string[] {
 	return [
 		'-loglevel',
 		'error',
-		...input,
+		'-i',
+		'-',
 		...(seek > 0 ? ['-ss', (seek / 1_000).toFixed(3)] : []),
 		...(filters.length > 0 ? ['-af', filters.join(',')] : []),
 		...OUTPUT,
@@ -29,10 +25,10 @@ export function transcodeArguments(source: Readable | string, { filters = [], se
 /**
  * Converts audio to s16le PCM at 48kHz, applying filters and seeking on the way.
  */
-export function transcode(source: Readable | string, options: TranscodeOptions = {}): Readable {
-	const ffmpeg = new FFmpeg({ args: transcodeArguments(source, options) });
+export function transcode(source: Readable, options: TranscodeOptions = {}): Readable {
+	const ffmpeg = new FFmpeg({ args: transcodeArguments(options) });
 	// Errors reach whoever reads the result, because pipeline destroys FFmpeg with them
-	if (typeof source !== 'string') pipeline(source, ffmpeg, () => {});
+	pipeline(source, ffmpeg, () => {});
 	return ffmpeg;
 }
 

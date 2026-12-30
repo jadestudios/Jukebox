@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { Collection, type Client, type Snowflake, type VoiceState } from 'discord.js';
 import { JukeboxError, JukeboxErrors } from './errors.js';
 import { Queue } from './Queue.js';
+import { YtDlpManager } from './tools.js';
 import { DefaultPlayerOptions, type PlayerEvents, type PlayerOptions } from './types.js';
 
 /**
@@ -12,12 +13,23 @@ export class Player extends EventEmitter<PlayerEvents> {
 
 	public readonly options: PlayerOptions;
 
+	/** Keeps yt-dlp up to date, unless `installYtDlp` is off or `YTDLP_PATH` is set. */
+	public readonly ytDlp: YtDlpManager | undefined;
+
 	public constructor(
 		public readonly client: Client,
 		options: PlayerOptions = {},
 	) {
 		super();
 		this.options = { ...DefaultPlayerOptions, ...options };
+		if (this.options.installYtDlp && !process.env.YTDLP_PATH) {
+			this.ytDlp = new YtDlpManager({
+				directory: this.options.ytDlpDirectory,
+				onReady: (tool) => this.emit('ytDlpReady', tool),
+				onFailure: (error) => this.emit('ytDlpError', error),
+			});
+		}
+
 		client.on('voiceStateUpdate', (oldState, newState) => this.handleVoiceState(oldState, newState));
 	}
 

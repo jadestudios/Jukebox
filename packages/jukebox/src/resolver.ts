@@ -228,6 +228,7 @@ export async function openSong(song: Song, queue: Queue, signal: AbortSignal): P
 	const openVideo = async (videoId: string) => {
 		const { value } = await getAudioStream(videoId, {
 			quality,
+			isLive: song.isLive,
 			...(streamBackends ? { backends: streamBackends } : {}),
 			signal,
 			onFailure: reporter(queue, 'stream'),
@@ -236,6 +237,7 @@ export async function openSong(song: Song, queue: Queue, signal: AbortSignal): P
 	};
 
 	song.alternateUrl = undefined;
+	await queue.player.ytDlp?.whenAvailable(signal);
 	try {
 		return await openVideo(id);
 	} catch (error) {

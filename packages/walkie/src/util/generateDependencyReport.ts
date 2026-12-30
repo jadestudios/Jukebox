@@ -9,8 +9,8 @@ import { SUPPORTED_ENCRYPTION_MODES } from '../networking/Networking.js';
 export function generateDependencyReport(): string {
 	let ffmpeg = 'not found';
 	try {
-		const { version, output } = FFmpeg.getInfo();
-		ffmpeg = `${version} (libopus: ${output.includes('--enable-libopus') ? 'yes' : 'no'})`;
+		const { version, type } = FFmpeg.getInfo();
+		ffmpeg = `${version} (${type})`;
 	} catch {
 		// Reported as not found
 	}

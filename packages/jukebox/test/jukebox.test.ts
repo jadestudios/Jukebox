@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { opus } from '@jadestudios/blender';
+import { ensureYtDlp } from '@jadestudios/roadie';
 import * as tubular from '@jadestudios/tubular';
 import { AudioPlayerStatus, VoiceConnectionStatus } from '@jadestudios/walkie';
 import { ChannelType, Collection } from 'discord.js';
@@ -47,6 +48,8 @@ vi.mock('@jadestudios/walkie', async (original) => ({
 	...(await original<typeof import('@jadestudios/walkie')>()),
 	joinVoiceChannel: () => connection,
 }));
+// Creating a player must not download anything here
+vi.mock('@jadestudios/roadie', () => ({ ensureYtDlp: vi.fn() }));
 vi.mock('@jadestudios/tubular', async (original) => ({
 	...(await original<typeof import('@jadestudios/tubular')>()),
 	search: vi.fn(),
@@ -375,6 +378,62 @@ describe('playlists', () => {
 	});
 });
 
+describe('yt-dlp', () => {
+	const tool = { path: '/tools/yt-dlp', updated: true, version: '1' };
+	beforeEach(() => {
+		vi.stubEnv('PATH', '');
+		vi.stubEnv('YTDLP_PATH', '');
+		tubular.setYtDlpPath(undefined);
+	});
+	afterEach(() => void vi.unstubAllEnvs());
+
+	test('is installed, and a song waits for it only while there is none', async () => {
+		let finish!: (value: typeof tool) => void;
+		vi.mocked(ensureYtDlp).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+		const queue = await join({ ytDlpDirectory: '/tools' });
+		const ready = vi.fn();
+		player.on('ytDlpReady', ready);
+		const first = queue.play('one');
+		await vi.waitFor(() => expect(finish).toBeDefined());
+		expect(youtube.getAudioStream).not.toHaveBeenCalled();
+		finish(tool);
+		await first;
+		await playing(queue, 'one');
+		expect(ready).toHaveBeenCalledWith(tool);
+		expect(ensureYtDlp).toHaveBeenCalledWith({ directory: '/tools' });
+	});
+
+	test('skipping does not wait for the installation', async () => {
+		vi.mocked(ensureYtDlp).mockReturnValue(new Promise(() => {}));
+		const queue = await join();
+		const first = queue.play('one');
+		await vi.waitFor(() => expect(queue.songs).toHaveLength(1));
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		queue.skip();
+		expect((await first).name).toBe('one');
+		expect(errors).toEqual([]);
+	});
+
+	test('keeps playing and says so when the installation fails', async () => {
+		vi.mocked(ensureYtDlp).mockRejectedValue(new Error('offline'));
+		const queue = await join();
+		const failed = vi.fn();
+		player.on('ytDlpError', failed);
+		await queue.play('one');
+		await playing(queue, 'one');
+		expect(failed).toHaveBeenCalledWith(new Error('offline'));
+	});
+
+	test('is not installed over a chosen one, or when turned off', async () => {
+		vi.stubEnv('YTDLP_PATH', '/mine/yt-dlp');
+		await join();
+		vi.stubEnv('YTDLP_PATH', '');
+		await join({ installYtDlp: false });
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(ensureYtDlp).not.toHaveBeenCalled();
+	});
+});
+
 describe('voice state', () => {
 	const state = (id: string, channelId: string | null, extra = {}) => ({ id, channelId, channel: channelId ? channel : null, guild, ...extra });
 
@@ -423,10 +482,8 @@ describe('voice state', () => {
 
 describe('helpers', () => {
 	test('FFmpeg arguments use seconds and join filters', () => {
-		const args = transcodeArguments(Readable.from([]), { seek: 30_500, filters: [StreamFilters.nightcore, 'treble=g=5'] });
+		const args = transcodeArguments({ seek: 30_500, filters: [StreamFilters.nightcore, 'treble=g=5'] });
 		expect(args.slice(args.indexOf('-ss'), args.indexOf('-ss') + 4)).toEqual(['-ss', '30.500', '-af', `${StreamFilters.nightcore},treble=g=5`]);
-		const live = transcodeArguments('https://manifest.googlevideo.com/x', {});
-		expect(live[live.indexOf('-protocol_whitelist') + 1]).not.toMatch(/file|http,/);
 	});
 
 	test('recognises links', () => {

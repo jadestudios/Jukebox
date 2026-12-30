@@ -21,7 +21,8 @@
     "rootDir": "src",
     "outDir": "dist",
     "tsBuildInfoFile": "dist/.tsbuildinfo",
-    "inlineSources": true
+    "inlineSources": true,
+    "rewriteRelativeImportExtensions": true
   },
   "include": [
     "src"

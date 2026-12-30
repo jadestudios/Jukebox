@@ -1,4 +1,5 @@
 import type { AudioPlayerError, AudioResource } from '@jadestudios/walkie';
+import type { InstalledYtDlp } from '@jadestudios/roadie';
 import type { SearchBackend, StreamBackend } from '@jadestudios/tubular';
 import type { User } from 'discord.js';
 import type { Readable } from 'node:stream';
@@ -19,6 +20,8 @@ export interface PlayerOptions {
 	customSources?: readonly CustomSource[];
 	/** Deafen the bot when it joins. Defaults to `false`. */
 	deafenOnJoin?: boolean;
+	/** Download yt-dlp and update it every day, unless `YTDLP_PATH` is set. Defaults to `true`. */
+	installYtDlp?: boolean;
 	/** Leave when everyone else has left the channel. Defaults to `true`. */
 	leaveOnEmpty?: boolean;
 	/** Leave when the last song ends. Defaults to `true`. */
@@ -31,6 +34,8 @@ export interface PlayerOptions {
 	searchBackends?: readonly SearchBackend[];
 	/** Where to get audio from, in order. Defaults to every backend. */
 	streamBackends?: readonly StreamBackend[];
+	/** Where to keep yt-dlp. Defaults to a folder named `roadie` in the user's cache folder. */
+	ytDlpDirectory?: string;
 	/** How long to wait before leaving, in milliseconds. Defaults to 0. */
 	timeout?: number;
 	/** Volume, where 200 is the original loudness. Defaults to 100. */
@@ -38,13 +43,14 @@ export interface PlayerOptions {
 }
 
 /** Player options after the defaults have been filled in. */
-export type ResolvedPlayerOptions = Pick<PlayerOptions, 'searchBackends' | 'streamBackends'> &
-	Required<Omit<PlayerOptions, 'searchBackends' | 'streamBackends'>>;
+export type ResolvedPlayerOptions = Pick<PlayerOptions, 'searchBackends' | 'streamBackends' | 'ytDlpDirectory'> &
+	Required<Omit<PlayerOptions, 'searchBackends' | 'streamBackends' | 'ytDlpDirectory'>>;
 
 export const DefaultPlayerOptions: ResolvedPlayerOptions = {
 	alternateUploads: true,
 	customSources: [],
 	deafenOnJoin: false,
+	installYtDlp: true,
 	leaveOnEmpty: true,
 	leaveOnEnd: true,
 	leaveOnStop: true,
@@ -139,6 +145,10 @@ export interface PlayerEvents {
 	songChanged: [queue: Queue, newSong: Song, oldSong: Song];
 	/** The first song of the queue started playing. */
 	songFirst: [queue: Queue, song: Song];
+	/** yt-dlp could not be installed or updated. An older copy stays in use if there is one. */
+	ytDlpError: [error: Error];
+	/** yt-dlp is installed and up to date. */
+	ytDlpReady: [tool: InstalledYtDlp];
 }
 
 export interface StreamConnectionEvents {

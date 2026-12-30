@@ -16,8 +16,10 @@ console.log(`Streaming through ${name}`, failed);
 | `getVideo` | `android`, `ios`, `android-vr`, `yt-dlp`, `oembed` |
 | `getAudioStream` | `android`, `ios`, `android-vr`, `yt-dlp` |
 
-`yt-dlp` is only used if it is already installed, from `YTDLP_PATH` or `PATH`.
+`yt-dlp` is used if it is found through `YTDLP_PATH`, `setYtDlpPath()` or `PATH`. [@jadestudios/roadie](https://www.npmjs.com/package/@jadestudios/roadie) can install it.
 
-**YouTube often refuses direct audio requests**, depending on the network and the video. It then serves the first megabyte and rejects the rest. This package notices that up front and moves on, but it does not try to get around YouTube's bot checks. Install [yt-dlp](https://github.com/yt-dlp/yt-dlp) if you depend on this, along with the JavaScript runtime its documentation asks for. This package itself never runs code received from YouTube.
+**YouTube often refuses direct audio requests**, depending on the network and the video. It then serves the first megabyte and rejects the rest. This package notices that up front and moves on, but it does not try to get around YouTube's bot checks. Use yt-dlp if you depend on this. When its first try fails, it is allowed to solve YouTube's challenges, which means running code from YouTube in a restricted Node.js process. This package itself never runs such code.
+
+Live videos are streamed as they happen.
 
 Requires Node.js 26 or newer.

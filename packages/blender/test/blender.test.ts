@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { Readable, type Duplex } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { FFmpeg, opus, VolumeTransformer } from '../src/index.js';
 import { element, oggPage, opusHead, webm } from './containers.js';
 
@@ -150,32 +153,104 @@ describe('WebmDemuxer', () => {
 	});
 });
 
-const hasFFmpeg = (() => {
-	try {
-		return Boolean(FFmpeg.getInfo());
-	} catch {
-		return false;
-	}
+// The same tests for WebAssembly, and for an installed FFmpeg if there is one
+const native = (() => {
+	const file = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+	return (process.env.PATH ?? '').split(delimiter).map((folder) => join(folder, file)).find((path) => existsSync(path));
 })();
 
-describe.runIf(hasFFmpeg)('FFmpeg', () => {
-	const raw = ['-loglevel', 'error', '-f', 's16le', '-ar', '48000', '-ac', '2'];
+describe.each([['wasm', ''], ...(native ? [['native', native]] : [])] as [string, string][])('FFmpeg (%s)', (type, path) => {
+	const raw = ['-f', 's16le', '-ar', '48000', '-ac', '2'];
+	beforeAll(() => {
+		vi.stubEnv('FFMPEG_PATH', path);
+		expect(FFmpeg.getInfo(true).type).toBe(type);
+	});
+	afterAll(() => {
+		vi.unstubAllEnvs();
+		FFmpeg.getInfo(true);
+	});
 
-	test('converts what is written to it', async () => {
-		const input = samples(...Array.from({ length: 9_600 }, (_, i) => i));
-		const output = Buffer.concat(await run(slices(input, 1_000), new FFmpeg({ args: [...raw, '-i', '-', ...raw] })));
-		expect(output).toEqual(input);
+	test('converts what is written to it, however much that is', async () => {
+		// More than fits into the buffers in between, several times over
+		const input = Buffer.alloc(9_600_000);
+		for (let i = 0; i < input.length; i += 4) input.writeInt32LE((i * 2_654_435_761) | 0, i);
+		const output = Buffer.concat(await run(slices(input, 100_003), new FFmpeg({ args: [...raw, '-i', '-', ...raw] })));
+		expect(output.equals(input)).toBe(true);
+	});
+
+	test('hands out audio before the input is complete, and waits for a slow reader', async () => {
+		const ffmpeg = new FFmpeg({ args: [...raw, '-i', '-', ...raw] });
+		let written = 0;
+		const input = new Readable({
+			read() {
+				written += 50_000;
+				this.push(Buffer.alloc(50_000));
+			},
+		});
+		input.pipe(ffmpeg);
+		await once(ffmpeg, 'readable');
+		expect(ffmpeg.read(4)).toEqual(Buffer.alloc(4));
+		await vi.waitFor(async () => {
+			const before = written;
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			expect(written).toBe(before);
+		});
+		expect(written).toBeLessThan(10_000_000);
+		input.unpipe();
+		ffmpeg.destroy();
+	});
+
+	test('ignores input it does not need', async () => {
+		const ffmpeg = new FFmpeg({ args: [...raw, '-i', '-', '-t', '0.01', ...raw] });
+		const output = Buffer.concat(await run(slices(Buffer.alloc(5_000_000), 100_000), ffmpeg));
+		expect(output.length).toBe(1_920);
+	});
+
+	test('reads a local file', async () => {
+		const folder = mkdtempSync(join(tmpdir(), 'blender-'));
+		const path = join(folder, 'a file.raw');
+		writeFileSync(path, samples(1, 2, 3, 4));
+		const ffmpeg = new FFmpeg({ args: [...raw, '-i', path, ...raw] });
+		expect(Buffer.concat(await ffmpeg.toArray())).toEqual(samples(1, 2, 3, 4));
+		rmSync(folder, { recursive: true });
 	});
 
 	test('reports why a conversion failed', async () => {
-		await expect(run([Buffer.alloc(1_000)], new FFmpeg({ args: ['-loglevel', 'error', '-f', 's16le'] }))).rejects.toThrow('FFmpeg failed');
+		const convert = (...args: string[]) => run([Buffer.alloc(1_000)], new FFmpeg({ args }));
+		await expect(convert('-f', 's16le')).rejects.toThrow(/FFmpeg failed: .*(Invalid data|invalid data)/);
+		await expect(convert(...raw, '-i', '-', '-af', 'nope', ...raw)).rejects.toThrow(/FFmpeg failed: .*nope/);
 	});
 
-	test('stops the process when destroyed', async () => {
+	test('stops when destroyed, also while it waits', async () => {
 		const ffmpeg = new FFmpeg({ args: raw });
-		const exited = new Promise((resolve) => ffmpeg.process.once('exit', resolve));
+		ffmpeg.write(Buffer.alloc(100));
+		await new Promise((resolve) => setTimeout(resolve, 100));
 		ffmpeg.destroy();
-		await exited;
-		expect(ffmpeg.process.killed).toBe(true);
+		await once(ffmpeg, 'close');
+	});
+});
+
+describe('FFmpeg as WebAssembly', () => {
+	test('cannot read files through a filter', async () => {
+		vi.stubEnv('FFMPEG_PATH', '');
+		FFmpeg.getInfo(true);
+		const folder = mkdtempSync(join(tmpdir(), 'blender-'));
+		const file = join(folder, 'secret.wav');
+		const wav = Buffer.concat([Buffer.from('RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x02\0', 'latin1'), Buffer.alloc(1_016)]);
+		wav.writeUInt32LE(48_000, 24);
+		wav.writeUInt32LE(192_000, 28);
+		wav.writeUInt16LE(4, 32);
+		wav.writeUInt16LE(16, 34);
+		wav.write('data', 36);
+		wav.writeUInt32LE(1_000, 40);
+		writeFileSync(file, wav);
+		const output = ['-f', 's16le'];
+		expect(await new FFmpeg({ args: ['-i', file, ...output] }).toArray()).not.toEqual([]);
+
+		const path = file.replaceAll('\\', '/').replace(':', '\\:');
+		const args = [...output, '-i', '-', '-af', `amovie='${path}'`, ...output];
+		await expect(run([Buffer.alloc(1_000)], new FFmpeg({ args }))).rejects.toThrow('avformat_open_input');
+		rmSync(folder, { recursive: true });
+		vi.unstubAllEnvs();
 	});
 });

@@ -1,10 +1,11 @@
 import { Readable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { firstSuccess, isAllowedHost, open, type FallbackOptions, type FallbackResult, type Strategy } from '@jadestudios/fetchquest';
+import { firstSuccess, open, type FallbackOptions, type FallbackResult, type Strategy } from '@jadestudios/fetchquest';
+import { openLive } from './hls.js';
 import { PLAYER_CLIENTS, type PlayerClientName } from './innertube.js';
 import { assertVideoId } from './links.js';
 import { fetchPlayer } from './video.js';
-import { findYtDlp, streamWithYtDlp } from './ytdlp.js';
+import { findYtDlp, locateLiveWithYtDlp, streamWithYtDlp } from './ytdlp.js';
 
 export type StreamBackend = PlayerClientName | 'yt-dlp';
 export const STREAM_BACKENDS: readonly StreamBackend[] = [...(Object.keys(PLAYER_CLIENTS) as PlayerClientName[]), 'yt-dlp'];
@@ -12,13 +13,14 @@ export const STREAM_BACKENDS: readonly StreamBackend[] = [...(Object.keys(PLAYER
 export interface AudioStream {
 	/** `webm/opus` is 48kHz stereo Opus, which Discord can play without FFmpeg. */
 	format: 'unknown' | 'webm/opus';
-	/** The audio, or the address of an HLS manifest for a live video. */
-	source: Readable | string;
+	source: Readable;
 }
 
 export interface StreamOptions extends FallbackOptions {
 	/** Which backends to use, in order. Defaults to all of them. */
 	backends?: readonly StreamBackend[];
+	/** Whether the video is live, if that is known. It is found out otherwise, which may take longer. */
+	isLive?: boolean;
 	quality?: 'high' | 'low';
 }
 
@@ -41,6 +43,9 @@ class MediaError extends Error {
 		super(`The audio server responded with status ${status}`);
 	}
 }
+
+/** Thrown for a live video that a client cannot open. yt-dlp has to treat those differently. */
+class LiveError extends Error {}
 
 const isDiscordReady = (format: AudioFormat) =>
 	format.mimeType === 'audio/webm; codecs="opus"' && format.audioSampleRate === '48000' && format.audioChannels === 2;
@@ -98,14 +103,22 @@ async function* download(
 async function fromClient(id: string, client: PlayerClientName, quality: 'high' | 'low', signal?: AbortSignal): Promise<AudioStream> {
 	const { streamingData, videoDetails } = await fetchPlayer(id, client, signal);
 	if (videoDetails.isLive) {
-		const manifest: unknown = streamingData?.hlsManifestUrl;
-		if (typeof manifest !== 'string') throw new Error('The live stream has no HLS manifest');
-		const { protocol, hostname } = new URL(manifest);
-		if (protocol !== 'https:' || !isAllowedHost(hostname, ['.googlevideo.com', '.youtube.com'])) {
-			throw new Error('The live stream has an unexpected address');
-		}
-
-		return { source: manifest, format: 'unknown' };
+		const locate = (details: typeof streamingData) => {
+			const manifest: unknown = details?.hlsManifestUrl;
+			if (typeof manifest !== 'string') throw new LiveError('The live stream has no HLS manifest');
+			return manifest;
+		};
+		let known: string | undefined = locate(streamingData);
+		const source = await openLive(
+			async (liveSignal) => {
+				const manifest = known ?? locate((await fetchPlayer(id, client, liveSignal)).streamingData);
+				known = undefined;
+				return manifest;
+			},
+			quality,
+			signal,
+		);
+		return { source, format: 'unknown' };
 	}
 
 	const format = chooseFormat(streamingData?.adaptiveFormats ?? [], quality);
@@ -162,7 +175,19 @@ export function resetBackendHealth(): void {
  */
 export async function getAudioStream(id: string, options: StreamOptions = {}): Promise<FallbackResult<AudioStream>> {
 	assertVideoId(id);
-	const { backends = STREAM_BACKENDS, quality = 'high', ...fallback } = options;
+	const { backends = STREAM_BACKENDS, quality = 'high', isLive = false, ...fallback } = options;
+	let live = isLive;
+	const fromYtDlp = async (signal?: AbortSignal) => {
+		try {
+			if (!live) return await streamWithYtDlp(id, quality, signal);
+		} catch (error) {
+			// yt-dlp hands live streams to FFmpeg, so if that is what failed, this one is live after all
+			if (signal?.aborted || !/ffmpeg/i.test((error as Error).message)) throw error;
+			live = true;
+		}
+
+		return openLive((liveSignal) => locateLiveWithYtDlp(id, liveSignal), quality, signal);
+	};
 	const strategies: Strategy<AudioStream>[] = byHealth(backends)
 		.filter((name) => name !== 'yt-dlp' || findYtDlp())
 		.map((name) => ({
@@ -171,12 +196,13 @@ export async function getAudioStream(id: string, options: StreamOptions = {}): P
 				try {
 					const stream: AudioStream =
 						name === 'yt-dlp'
-							? { source: await streamWithYtDlp(id, quality, signal), format: 'unknown' }
+							? { source: await fromYtDlp(signal), format: 'unknown' }
 							: await fromClient(id, name, quality, signal);
 					recordResult(name, true);
 					return stream;
 				} catch (error) {
-					if (!signal?.aborted) recordResult(name, false);
+					if (error instanceof LiveError) live = true;
+					else if (!signal?.aborted) recordResult(name, false);
 					throw error;
 				}
 			},

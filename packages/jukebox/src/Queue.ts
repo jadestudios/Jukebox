@@ -209,7 +209,7 @@ export class Queue<T = any> {
 		const { filters } = song;
 		const connection = this.connection!;
 		// Ready-made Opus only needs unpacking. Everything else goes through FFmpeg.
-		if (format === 'webm/opus' && typeof source !== 'string' && !filters?.length && seek <= 0) {
+		if (format === 'webm/opus' && !filters?.length && seek <= 0) {
 			return connection.createAudioStream(source, StreamType.WebmOpus, song, this.options.volume);
 		}
 
@@ -217,7 +217,7 @@ export class Queue<T = any> {
 			const pcm = transcode(source, { filters, seek: song.isLive ? 0 : seek });
 			return connection.createAudioStream(pcm, StreamType.Raw, song, this.options.volume);
 		} catch (error) {
-			if (typeof source !== 'string') source.destroy();
+			source.destroy();
 			throw error;
 		}
 	}

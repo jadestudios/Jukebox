@@ -87,9 +87,9 @@ const lockup = (contentId: string, title: string) => ({
 	},
 });
 
-async function collect(stream: Readable | string): Promise<Buffer> {
+async function collect(stream: Readable): Promise<Buffer> {
 	const chunks: Buffer[] = [];
-	for await (const chunk of stream as Readable) chunks.push(chunk);
+	for await (const chunk of stream) chunks.push(chunk);
 	return Buffer.concat(chunks);
 }
 
@@ -240,12 +240,12 @@ describe('getAudioStream', () => {
 		const { name, value, failed } = await getAudioStream(ID);
 		expect(name).toBe('ios');
 		expect(failed).toEqual([{ name: 'android', error: expect.objectContaining({ status: 403 }) }]);
-		(value.source as Readable).destroy();
+		value.source.destroy();
 	});
 
 	test('stops trying a backend first when it keeps failing', async () => {
 		const requests = serve({ 'player:ANDROID': refused, 'player:IOS': player('ok'), 'media:/ok': media });
-		for (let i = 0; i < 4; i++) ((await getAudioStream(ID)).value.source as Readable).destroy();
+		for (let i = 0; i < 4; i++) ((await getAudioStream(ID)).value.source).destroy();
 		expect(requests.filter((request) => request === 'player:ANDROID')).toHaveLength(3);
 	});
 
@@ -278,7 +278,7 @@ describe('getAudioStream', () => {
 				return new Promise(() => {});
 			},
 		});
-		const source = (await getAudioStream(ID)).value.source as Readable;
+		const source = (await getAudioStream(ID)).value.source;
 		source.read();
 		await vi.waitFor(() => expect(signal).toBeDefined());
 		source.destroy();
@@ -292,13 +292,71 @@ describe('getAudioStream', () => {
 		expect(requests.every((request) => request.startsWith('player'))).toBe(true);
 	});
 
-	test('returns the manifest of a live video only from a known host', async () => {
-		const live = (hlsManifestUrl: string) =>
+	describe('live', () => {
+		const live = (hlsManifestUrl?: string) =>
 			player('x', { videoDetails: { videoId: ID, isLive: true }, streamingData: { hlsManifestUrl } });
-		serve({ player: live('https://manifest.googlevideo.com/a.m3u8') });
-		expect((await getAudioStream(ID)).value.source).toBe('https://manifest.googlevideo.com/a.m3u8');
-		serve({ player: live('https://evil.test/a.m3u8') });
-		await expect(getAudioStream(ID)).rejects.toThrow('unexpected address');
+		const master = [
+			'#EXTM3U',
+			'#EXT-X-MEDIA:URI="https://manifest.googlevideo.com/low",TYPE=AUDIO,GROUP-ID="233"',
+			'#EXT-X-MEDIA:URI="https://manifest.googlevideo.com/high",TYPE=AUDIO,GROUP-ID="234"',
+			'#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="234"',
+			'https://manifest.googlevideo.com/video',
+		].join('\n');
+		const list = (first: number, count: number, end = false) =>
+			['#EXTM3U', '#EXT-X-TARGETDURATION:1', `#EXT-X-MEDIA-SEQUENCE:${first}`]
+				.concat(Array.from({ length: count }, (_, i) => `#EXTINF:1.0,\nhttps://rr1.googlevideo.com/${first + i}`), end ? '#EXT-X-ENDLIST' : [])
+				.join('\n');
+		const segments = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`media:/${i}`, () => new Response(`${i},`)]));
+
+		test('follows the audio from near the live edge, without gaps or repeats', async () => {
+			const lists = [list(0, 6), list(0, 6), list(2, 6), list(4, 6, true)];
+			const requests = serve({
+				...segments,
+				player: live('https://manifest.googlevideo.com/master'),
+				'media:/master': () => new Response(master),
+				'media:/high': () => new Response(lists.shift()),
+			});
+			const { value } = await getAudioStream(ID);
+			expect(String(await collect(value.source))).toBe('3,4,5,6,7,8,9,');
+			expect(requests).not.toContain('media:/video');
+		});
+
+		test('asks for a new address when the old one expires', async () => {
+			let players = 0;
+			serve({
+				...segments,
+				player: (url, init) => live(`https://manifest.googlevideo.com/master${++players}`)(),
+				'media:/master1': () => new Response(master.replace('/high', '/expiring')),
+				'media:/master2': () => new Response(master),
+				'media:/expiring': (() => {
+					let used = false;
+					return () => (used ? new Response('', { status: 403 }) : ((used = true), new Response(list(0, 3))));
+				})(),
+				'media:/high': () => new Response(list(1, 4, true)),
+			});
+			const { value } = await getAudioStream(ID);
+			expect(String(await collect(value.source))).toBe('0,1,2,3,4,');
+			expect(players).toBe(2);
+		});
+
+		test('only contacts known hosts, and stops when destroyed', async () => {
+			serve({ player: live('https://evil.test/a.m3u8') });
+			await expect(getAudioStream(ID)).rejects.toThrow('Refusing to contact evil.test');
+
+			const requests = serve({
+				...segments,
+				player: live('https://manifest.googlevideo.com/high'),
+				'media:/high': () => new Response(list(0, 3)),
+			});
+			const source = (await getAudioStream(ID)).value.source;
+			source.resume();
+			await vi.waitFor(() => expect(requests).toContain('media:/2'));
+			source.destroy();
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			const count = requests.length;
+			await new Promise((resolve) => setTimeout(resolve, 700));
+			expect(requests).toHaveLength(count);
+		});
 	});
 
 	test('chooses formats by compatibility, then quality', () => {
@@ -358,8 +416,40 @@ describe('yt-dlp', () => {
 
 		install("setInterval(() => process.stdout.write('audio'), 10)");
 		const { value } = await getAudioStream(ID, { backends: ['yt-dlp'] });
-		(value.source as Readable).destroy();
+		value.source.destroy();
 		await vi.waitFor(() => expect(children.at(-1)!.signalCode).toBe('SIGKILL'));
+	});
+
+	test('finds live streams that no client can open', async () => {
+		serve({
+			player: player('x', { videoDetails: { videoId: ID, isLive: true }, streamingData: {} }),
+			'media:/list': () => new Response('#EXTM3U\n#EXTINF:1,\nhttps://rr1.googlevideo.com/live\n#EXT-X-ENDLIST'),
+			'media:/live': () => new Response('sound'),
+		});
+		install(`console.log(JSON.stringify({ manifest_url: 'https://manifest.googlevideo.com/list' }))`);
+		const { name, value } = await getAudioStream(ID);
+		expect(name).toBe('yt-dlp');
+		expect(String(await collect(value.source))).toBe('sound');
+	});
+
+	test('recognises a live stream that was not announced as one', async () => {
+		serve({
+			player: refused,
+			'media:/list': () => new Response('#EXTM3U\n#EXTINF:1,\nhttps://rr1.googlevideo.com/live\n#EXT-X-ENDLIST'),
+			'media:/live': () => new Response('sound'),
+		});
+		install(`if (process.argv.includes('-J')) console.log(JSON.stringify({ manifest_url: 'https://manifest.googlevideo.com/list' }));
+			else { console.error('ERROR: ffmpeg exited with code 1'); process.exitCode = 1; }`);
+		expect(String(await collect((await getAudioStream(ID)).value.source))).toBe('sound');
+	});
+
+	test('lets yt-dlp use Node.js when the first try fails', async () => {
+		serve({});
+		install(`const at = process.argv.indexOf('--js-runtimes');
+			if (at !== -1) process.stdout.write(process.argv[at + 1]);
+			else { console.error('ERROR: Requested format is not available'); process.exitCode = 1; }`);
+		const { value } = await getAudioStream(ID, { backends: ['yt-dlp'] });
+		expect(String(await collect(value.source))).toBe(`node:${process.execPath}`);
 	});
 
 	test('tries again after a temporary refusal only', async () => {
@@ -370,6 +460,7 @@ describe('yt-dlp', () => {
 			else { fs.writeFileSync(${marker}, ''); console.error('ERROR: HTTP Error 403: Forbidden'); process.exitCode = 1; }`);
 		const { value } = await getAudioStream(ID, { backends: ['yt-dlp'] });
 		expect(String(await collect(value.source))).toBe('audio');
+		expect(children.at(-1)!.spawnargs).not.toContain('--js-runtimes');
 
 		const before = children.length;
 		install("console.error('ERROR: Private video'); process.exitCode = 1");

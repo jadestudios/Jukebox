@@ -38,10 +38,14 @@
   },
   "peerDependencies": {
     "@discordjs/opus": ">=0.10.0",
+    "@ffmpeg/core": "^0.13.0",
     "ffmpeg-static": ">=5.2.0"
   },
   "peerDependenciesMeta": {
     "@discordjs/opus": {
+      "optional": true
+    },
+    "@ffmpeg/core": {
       "optional": true
     },
     "ffmpeg-static": {
@@ -49,6 +53,7 @@
     }
   },
   "devDependencies": {
+    "@ffmpeg/core": "0.13.0",
     "@types/node": "^26.0.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

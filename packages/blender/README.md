@@ -2,7 +2,7 @@
 
 Audio streams for Node.js: FFmpeg, Ogg and WebM demuxing, Opus encoding and decoding, and live volume.
 
-Opus works out of the box through a bundled WebAssembly build of libopus. If `@discordjs/opus` is installed, it is used instead because it is faster. FFmpeg is looked up in `FFMPEG_PATH`, then `PATH`, then the optional `ffmpeg-static` package.
+Opus works out of the box through a bundled WebAssembly build of libopus. If `@discordjs/opus` is installed, it is used instead because it is faster. For FFmpeg, install `@ffmpeg/core` next to this package. It runs as WebAssembly on its own thread, streams like the real thing, and has no access to the network or to files other than the folder of a local input. Without it, or to read from an address, FFmpeg is looked up on `PATH` and in the `ffmpeg-static` package. `FFMPEG_PATH` overrides all of that.
 
 ```js
 import { createReadStream } from 'node:fs';

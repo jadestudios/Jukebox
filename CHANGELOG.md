@@ -17,6 +17,8 @@ Hard fork of @jadestudios/discord-music-player 9.1.1-az30, renamed and split int
 ### Added
 
 - Fallbacks for searching, video details and playing, the `fallback` event, and the `searchBackends`, `streamBackends`, `alternateUploads` and `customSources` options
+- yt-dlp is downloaded and updated automatically, with the `installYtDlp` and `ytDlpDirectory` options and the `ytDlpReady` and `ytDlpError` events
+- FFmpeg runs as WebAssembly, so it no longer has to be installed
 - DAVE end-to-end encryption, which Discord now requires in voice channels
 
 ### Fixed
@@ -35,7 +37,8 @@ Hard fork of @jadestudios/discord-music-player 9.1.1-az30, renamed and split int
 
 ### Security
 
-- 24 known vulnerabilities in dependencies are gone, 3 of them critical. The runtime tree went from 155 packages to one, plus discord.js.
+- 24 known vulnerabilities in dependencies are gone, 3 of them critical. The runtime tree went from 155 packages to two, plus discord.js.
 - Requests only go to an allowlist of hosts over HTTPS, redirects included
 - FFmpeg and yt-dlp are started without a shell, and never from the working directory
-- Code from YouTube is no longer executed
+- FFmpeg has no access to the network or to files
+- Code from YouTube no longer runs inside the bot. Only yt-dlp may run it, in a restricted process, when a song does not work otherwise.

@@ -17,6 +17,8 @@ connection.subscribe(player);
 player.play(createAudioResource('/path/to/song.mp3'));
 ```
 
+Playing anything other than Opus needs FFmpeg: install `@ffmpeg/core`, or FFmpeg itself.
+
 The DAVE protocol itself comes from `@snazzah/davey`, the only external dependency.
 
 Requires Node.js 26 or newer.

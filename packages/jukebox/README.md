@@ -13,6 +13,6 @@ await queue.join(voiceChannel);
 await queue.play('daft punk one more time');
 ```
 
-Requires Node.js 26 or newer and discord.js 14.18 or newer with the `Guilds` and `GuildVoiceStates` intents. Install [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [FFmpeg](https://www.ffmpeg.org/download.html) too: YouTube currently refuses direct audio requests for most songs, and yt-dlp is the fallback for those.
+Requires Node.js 26 or newer and discord.js 14.18 or newer with the `Guilds` and `GuildVoiceStates` intents. yt-dlp is downloaded and kept up to date automatically, and FFmpeg is included as WebAssembly.
 
-Never pass text from your users to the `filters` option, because FFmpeg filters can read files.
+Never pass text from your users to the `filters` option, because filters can read files when an installed FFmpeg is used.
