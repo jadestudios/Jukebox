@@ -125,6 +125,18 @@ export class StreamConnection extends EventEmitter<StreamConnectionEvents> {
 		return this;
 	}
 
+	/** Whether the current resource is playing normally, and not about to stop. */
+	public get isSteady(): boolean {
+		return this.resource !== undefined && this.player.state.status !== AudioPlayerStatus.Idle && this.resource.silenceRemaining === -1;
+	}
+
+	/** The current resource goes on with another song. */
+	public changeSong(song: Song): void {
+		if (!this.resource) return;
+		this.resource.metadata = song;
+		this.resource.playbackDuration = 0;
+	}
+
 	/** Pauses or resumes, returning the new state. */
 	public setPauseState(state: boolean): boolean {
 		if (state) this.player.pause(true);

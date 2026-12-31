@@ -5,19 +5,22 @@ import type { VoiceDavePrepareEpochData, VoiceDavePrepareTransitionData } from '
 import { SILENCE_FRAME } from '../audio/AudioPlayer.js';
 
 interface SessionMethods {
+	canEncrypt: boolean;
 	canPassthrough(userId: string): boolean;
 	decrypt(userId: string, mediaType: 0 | 1, packet: Buffer): Buffer;
 	encryptOpus(packet: Buffer): Buffer;
+	executeTransition(transitionId: number): boolean;
 	getSerializedKeyPackage(): Buffer;
 	getVerificationCode(userId: string): Promise<string>;
-	processCommit(commit: Buffer): void;
+	prepareTransition(transitionId: number, protocolVersion: number): void;
+	processCommit(commit: Buffer, recognizedUserIds?: string[]): boolean;
 	processProposals(optype: 0 | 1, proposals: Buffer, recognizedUserIds?: string[]): ProposalsResult;
-	processWelcome(welcome: Buffer): void;
+	processWelcome(welcome: Buffer, recognizedUserIds?: string[]): void;
 	ready: boolean;
 	reinit(protocolVersion: number, userId: string, channelId: string): void;
 	reset(): void;
 	setExternalSender(externalSender: Buffer): void;
-	setPassthroughMode(passthrough: boolean, expiry: number): void;
+	setPassthroughMode(passthrough: boolean, expiry?: number): void;
 	voicePrivacyCode: string;
 }
 
@@ -99,9 +102,10 @@ export class DAVESession extends EventEmitter {
 	private pendingTransitions = new Map<number, number>();
 
 	/**
-	 * Whether this session was downgraded previously.
+	 * The protocol version that packets are sent with. Unlike `protocolVersion`, it only changes once a transition is
+	 * executed, since everyone keeps using the previous version until then.
 	 */
-	private downgraded = false;
+	private activeVersion: number;
 
 	/**
 	 * The amount of consecutive failures encountered when decrypting.
@@ -127,6 +131,7 @@ export class DAVESession extends EventEmitter {
 		super();
 
 		this.protocolVersion = protocolVersion;
+		this.activeVersion = protocolVersion;
 		this.userId = userId;
 		this.channelId = channelId;
 		this.failureTolerance = options.decryptionFailureTolerance ?? DEFAULT_DECRYPTION_FAILURE_TOLERANCE;
@@ -166,6 +171,9 @@ export class DAVESession extends EventEmitter {
 				this.emit('debug', `Session initialized for protocol version ${this.protocolVersion}`);
 			}
 
+			// Until the upgrade is executed, others still send without end-to-end encryption
+			if (this.activeVersion === 0) this.session!.setPassthroughMode(true);
+
 			this.emit('keyPackage', this.session!.getSerializedKeyPackage());
 		} else if (this.session) {
 			this.session.reset();
@@ -193,6 +201,14 @@ export class DAVESession extends EventEmitter {
 	 */
 	public prepareTransition(data: VoiceDavePrepareTransitionData) {
 		this.emit('debug', `Preparing for transition (${data.transition_id}, v${data.protocol_version})`);
+		try {
+			this.session?.prepareTransition(data.transition_id, data.protocol_version);
+		} catch (error) {
+			this.emit('debug', `Failed to prepare transition ${data.transition_id}: ${error}`);
+			this.recoverFromInvalidTransition(data.transition_id);
+			return false;
+		}
+
 		this.pendingTransitions.set(data.transition_id, data.protocol_version);
 
 		// When the included transition id is 0, the transition is for (re)initialization and it can be executed immediately.
@@ -218,20 +234,29 @@ export class DAVESession extends EventEmitter {
 			return false;
 		}
 
-		const oldVersion = this.protocolVersion;
+		try {
+			// The session has already executed transition 0 when it was prepared
+			if (transitionId > 0) this.session?.executeTransition(transitionId);
+		} catch (error) {
+			this.emit('debug', `Failed to execute transition ${transitionId}: ${error}`);
+			this.pendingTransitions.delete(transitionId);
+			this.recoverFromInvalidTransition(transitionId);
+			return false;
+		}
+
+		const oldVersion = this.activeVersion;
 		this.protocolVersion = this.pendingTransitions.get(transitionId)!;
 
-		// Handle upgrades & defer downgrades
-		if (oldVersion !== this.protocolVersion && this.protocolVersion === 0) {
-			this.downgraded = true;
+		this.activeVersion = this.protocolVersion;
+
+		if (oldVersion !== 0 && this.activeVersion === 0) {
 			this.emit('debug', 'Session downgraded');
-		} else if (transitionId > 0 && this.downgraded) {
-			this.downgraded = false;
+		} else if (oldVersion === 0 && this.activeVersion !== 0) {
+			// Packets that were sent before the upgrade can still arrive
 			this.session?.setPassthroughMode(true, TRANSITION_EXPIRY);
 			this.emit('debug', 'Session upgraded');
 		}
 
-		// In the future we'd want to signal to the DAVESession to transition also, but it only supports v1 at this time
 		this.reinitializing = false;
 		this.lastTransitionId = transitionId;
 		this.emit('debug', `Transition executed (v${oldVersion} -> v${this.protocolVersion}, id: ${transitionId})`);
@@ -288,23 +313,41 @@ export class DAVESession extends EventEmitter {
 	}
 
 	/**
+	 * Prepares the keys of a new epoch, which are used from the moment its transition is executed.
+	 *
+	 * @param transitionId - The transition that the epoch belongs to
+	 */
+	private prepareKeys(transitionId: number) {
+		this.session!.prepareTransition(transitionId, this.protocolVersion);
+		this.pendingTransitions.set(transitionId, this.protocolVersion);
+		// This transition is for (re)initialization, so nobody has to wait for it
+		if (transitionId === 0) this.executeTransition(transitionId);
+	}
+
+	/**
+	 * The users who may be in the group, which includes ourselves.
+	 */
+	private recognizedUsers(connectedClients: Set<string>): string[] {
+		return [...new Set([...connectedClients, this.userId])];
+	}
+
+	/**
 	 * Processes a commit from the MLS group.
 	 *
 	 * @param payload - The payload
-	 * @returns The transaction id and whether it was successful
+	 * @param connectedClients - The set of connected client IDs
+	 * @returns The transition id and whether we are ready for it
 	 */
-	public processCommit(payload: Buffer): TransitionResult {
+	public processCommit(payload: Buffer, connectedClients: Set<string>): TransitionResult {
 		if (!this.session) throw new Error('No session available');
 		const transitionId = payload.readUInt16BE(0);
 		try {
-			this.session.processCommit(payload.subarray(2));
-			if (transitionId === 0) {
-				this.reinitializing = false;
-				this.lastTransitionId = transitionId;
-			} else {
-				this.pendingTransitions.set(transitionId, this.protocolVersion);
+			if (!this.session.processCommit(payload.subarray(2), this.recognizedUsers(connectedClients))) {
+				this.emit('debug', `MLS commit ignored (transition id: ${transitionId})`);
+				return { transitionId, success: false };
 			}
 
+			this.prepareKeys(transitionId);
 			this.emit('debug', `MLS commit processed (transition id: ${transitionId})`);
 			return { transitionId, success: true };
 		} catch (error) {
@@ -318,20 +361,15 @@ export class DAVESession extends EventEmitter {
 	 * Processes a welcome from the MLS group.
 	 *
 	 * @param payload - The payload
-	 * @returns The transaction id and whether it was successful
+	 * @param connectedClients - The set of connected client IDs
+	 * @returns The transition id and whether we are ready for it
 	 */
-	public processWelcome(payload: Buffer): TransitionResult {
+	public processWelcome(payload: Buffer, connectedClients: Set<string>): TransitionResult {
 		if (!this.session) throw new Error('No session available');
 		const transitionId = payload.readUInt16BE(0);
 		try {
-			this.session.processWelcome(payload.subarray(2));
-			if (transitionId === 0) {
-				this.reinitializing = false;
-				this.lastTransitionId = transitionId;
-			} else {
-				this.pendingTransitions.set(transitionId, this.protocolVersion);
-			}
-
+			this.session.processWelcome(payload.subarray(2), this.recognizedUsers(connectedClients));
+			this.prepareKeys(transitionId);
 			this.emit('debug', `MLS welcome processed (transition id: ${transitionId})`);
 			return { transitionId, success: true };
 		} catch (error) {
@@ -345,9 +383,11 @@ export class DAVESession extends EventEmitter {
 	 * Encrypt a packet using end-to-end encryption.
 	 *
 	 * @param packet - The packet to encrypt
+	 * @returns The packet to send, or `null` if it must not be sent because there is no key to encrypt it with
 	 */
-	public encrypt(packet: Buffer) {
-		if (this.protocolVersion === 0 || !this.session?.ready || packet.equals(SILENCE_FRAME)) return packet;
+	public encrypt(packet: Buffer): Buffer | null {
+		if (this.activeVersion === 0 || packet.equals(SILENCE_FRAME)) return packet;
+		if (!this.session?.canEncrypt) return null;
 		return this.session.encryptOpus(packet);
 	}
 
