@@ -1,6 +1,6 @@
 {
   "name": "@jadestudios/applejack",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Reads song, album and playlist metadata from public Apple Music links",
   "license": "MIT",
   "author": "thenerdoflight",
