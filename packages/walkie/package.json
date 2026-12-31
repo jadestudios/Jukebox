@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@jadestudios/blender": "^1.0.0",
-    "@snazzah/davey": "^0.1.12"
+    "@snazzah/davey": "^0.2.1"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
