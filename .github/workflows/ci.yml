@@ -2,7 +2,10 @@ name: CI
 
 on:
   push:
+    branches: [staging]
   pull_request:
+    branches: [main, staging]
+  workflow_call: # publish.yml runs this for main
 
 permissions:
   contents: read
