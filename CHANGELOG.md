@@ -1,5 +1,15 @@
 # Changelog
 
+## walkie 1.0.1
+
+### Fixed
+
+- Updated davey, which does the end-to-end encryption, to 0.2.3. Malformed messages could crash or block older versions.
+- New encryption keys are used when Discord executes a transition, so audio is no longer interrupted when someone joins or leaves
+- Audio is never sent unencrypted in an encrypted channel. Until there is a key, it is skipped.
+- A call that starts without end-to-end encryption can be upgraded without an interruption
+- Groups with users who are not in the channel are refused
+
 ## jukebox 1.1.0
 
 ### Added
