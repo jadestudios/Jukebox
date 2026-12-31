@@ -9,7 +9,7 @@ const { workspaces } = await readJson('.');
 const packages = await Promise.all(
 	workspaces.map(async (path) => {
 		const { name, version } = await readJson(path);
-		const url = `https://registry.npmjs.org/${name.replace('/', '%2f')}/${version}`;
+		const url = `https://registry.npmjs.org/${encodeURIComponent(name)}/${version}`;
 		const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
 		if (!response.ok && response.status !== 404) throw new Error(`npm answered ${response.status} for ${name}`);
 		return { name, version, published: response.ok };
