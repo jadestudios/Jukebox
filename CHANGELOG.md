@@ -1,5 +1,29 @@
 # Changelog
 
+## fetchquest 1.0.1
+
+Published from GitHub Actions with provenance. The code is the same as in 1.0.0.
+
+## blender 1.0.1
+
+Published from GitHub Actions with provenance. The code is the same as in 1.0.0.
+
+## tubular 1.0.1
+
+Published from GitHub Actions with provenance. The code is the same as in 1.0.0.
+
+## roadie 1.0.1
+
+Published from GitHub Actions with provenance. The code is the same as in 1.0.0.
+
+## spotter 1.0.1
+
+Published from GitHub Actions with provenance. The code is the same as in 1.0.0.
+
+## applejack 1.0.1
+
+Published from GitHub Actions with provenance. The code is the same as in 1.0.0.
+
 ## walkie 1.0.1
 
 ### Fixed

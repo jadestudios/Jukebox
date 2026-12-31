@@ -1,6 +1,6 @@
 {
   "name": "@jadestudios/blender",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Audio streams for Node.js: FFmpeg, Ogg and WebM demuxing, Opus and volume",
   "license": "Apache-2.0",
   "author": "thenerdoflight",
