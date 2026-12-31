@@ -1,6 +1,6 @@
 {
   "name": "@jadestudios/tubular",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "YouTube search, metadata, playlists and audio streams with layered fallbacks",
   "license": "MIT",
   "author": "thenerdoflight",

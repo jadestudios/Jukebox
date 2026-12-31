@@ -1,6 +1,6 @@
 {
   "name": "@jadestudios/roadie",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Installs yt-dlp and keeps it up to date",
   "license": "MIT",
   "author": "thenerdoflight",
