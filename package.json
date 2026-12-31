@@ -30,7 +30,7 @@
     "test": "vitest run",
     "test:live": "node scripts/live-check.mjs",
     "audit": "npm audit --omit=dev",
-    "release": "npm run typecheck && npm test && npm publish --workspaces"
+    "release": "npm run typecheck && npm test && node scripts/publish.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
