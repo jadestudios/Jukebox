@@ -1,0 +1,25 @@
+name: Pull request
+
+on:
+  pull_request:
+    branches: [main, staging]
+    # "edited" covers changing the target branch of an open pull request
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  target:
+    name: target branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only staging may go into main
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$BASE" = main ] && { [ "$HEAD" != staging ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; }; then
+            echo "::error::Only the staging branch of this repository can be merged into main. Change the target of this pull request to staging."
+            exit 1
+          fi
