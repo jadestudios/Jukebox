@@ -2,6 +2,7 @@
 // Pass --dry-run to only see the releases. Otherwise it needs the GitHub CLI and a GH_TOKEN.
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const readJson = async (path) => JSON.parse(await read(`${path}/package.json`));
@@ -24,6 +25,28 @@ function gh(args, input) {
 	return { ok: status === 0, output: stdout + stderr };
 }
 
+// GitHub's own errors and lost connections, which are worth another try
+const TEMPORARY = /HTTP 5\d\d|error connecting|timeout|timed out|connection reset|\bEOF\b/i;
+const RETRY_DELAYS = [3_000, 10_000];
+
+/** Creates a release unless it exists. Returns whether it was created. */
+async function release(tag, args, notes) {
+	for (let attempt = 0; ; attempt++) {
+		// Checked every time, since a failed request may still have created the release
+		let result = gh(['release', 'view', tag]);
+		if (result.ok) return attempt > 0;
+
+		if (/release not found/i.test(result.output)) {
+			result = gh(['release', 'create', tag, ...args], notes);
+			if (result.ok) return true;
+		}
+
+		if (attempt === RETRY_DELAYS.length || !TEMPORARY.test(result.output)) throw new Error(`${tag}: ${result.output}`);
+		console.log(`${tag} failed, trying again: ${result.output.trim()}`);
+		await sleep(RETRY_DELAYS[attempt]);
+	}
+}
+
 for (const path of (await readJson('.')).workspaces) {
 	const { name, version } = await readJson(path);
 	const shortName = name.split('/')[1];
@@ -43,16 +66,8 @@ for (const path of (await readJson('.')).workspaces) {
 		continue;
 	}
 
-	const existing = gh(['release', 'view', tag]);
-	if (existing.ok) {
-		console.log(`${tag} is already released`);
-		continue;
-	}
-	if (!/release not found/i.test(existing.output)) throw new Error(existing.output);
-
 	const target = process.env.GITHUB_SHA ? ['--target', process.env.GITHUB_SHA] : [];
 	const latest = `--latest=${shortName === 'jukebox'}`;
-	const created = gh(['release', 'create', tag, '--title', title, '--notes-file', '-', latest, ...target], body);
-	if (!created.ok) throw new Error(created.output);
-	console.log(`Released ${tag}`);
+	const created = await release(tag, ['--title', title, '--notes-file', '-', latest, ...target], body);
+	console.log(created ? `Released ${tag}` : `${tag} is already released`);
 }
