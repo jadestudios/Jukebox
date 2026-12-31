@@ -293,6 +293,204 @@ describe('controls', () => {
 	});
 });
 
+describe('leaving after a while', () => {
+	const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+	const stopped = async (queue: Queue) => {
+		const ended = event('queueEnd');
+		queue.stop();
+		await ended;
+	};
+
+	test('playing cancels the countdown, and every stop starts a new one', async () => {
+		const queue = await join({ leaveOnStop: true, timeout: 600 });
+		await queue.play('one');
+		await playing(queue, 'one');
+		await stopped(queue);
+		await wait(300);
+		await queue.play('two');
+		await playing(queue, 'two');
+		await stopped(queue);
+		await wait(400); // The first countdown would be over by now
+		expect(queue.destroyed).toBe(false);
+		await wait(400);
+		expect(queue.destroyed).toBe(true);
+	});
+
+	test('does not leave while a song is being looked up', async () => {
+		const queue = await join({ leaveOnStop: true, timeout: 200 });
+		await queue.play('one');
+		await playing(queue, 'one');
+		await stopped(queue);
+		youtube.search.mockImplementationOnce(async (query) => {
+			await wait(400);
+			return found([video(query)]);
+		});
+		await queue.play('two');
+		await playing(queue, 'two');
+	});
+
+	test('still leaves when the song that was looked up does not exist', async () => {
+		const queue = await join({ leaveOnStop: true, timeout: 200 });
+		await queue.play('one');
+		await playing(queue, 'one');
+		await stopped(queue);
+		youtube.search.mockRejectedValueOnce(new Error('nothing'));
+		await expect(queue.play('two')).rejects.toBeInstanceOf(JukeboxError);
+		await event('queueDestroyed');
+	});
+
+	test('someone coming back resets the countdown of an empty channel', async () => {
+		const queue = await join({ timeout: 400 });
+		const move = (from: string | null, to: string | null) =>
+			client.emit('voiceStateUpdate', { id: 'user', channelId: from, guild }, { id: 'user', channelId: to, guild });
+		const leave = () => (members.delete('user'), move('voice', null));
+		leave();
+		await wait(200);
+		members.set('user', {});
+		move(null, 'voice');
+		leave();
+		await wait(300); // The first countdown would be over by now
+		expect(queue.destroyed).toBe(false);
+		await wait(200);
+		expect(queue.destroyed).toBe(true);
+	});
+});
+
+describe('crossfade', () => {
+	/** Songs of 2 seconds, which fade for half of one. */
+	const crossfading = async (options: PlayerOptions = {}) => {
+		youtube.search.mockImplementation(async (query) => found([video(query, { duration: 2 })]));
+		youtube.getAudioStream.mockImplementation(async () => found({ source: Readable.from([audio(100)]), format: 'webm/opus' as const }));
+		return join({ crossfade: 500, ...options });
+	};
+
+	const changes = () => events.filter((name) => name.startsWith('songChanged'));
+
+	test('moves on without a gap, before the song ends', async () => {
+		const queue = await crossfading();
+		const ended = event('queueEnd');
+		await queue.play('one');
+		await queue.play('two');
+		await playing(queue, 'one');
+		const { resource } = queue.connection!;
+		await event('songChanged');
+		expect(queue.nowPlaying?.name).toBe('two');
+		expect(queue.connection!.resource).toBe(resource);
+		expect(queue.connection!.time).toBeLessThan(500);
+		expect(queue.isPlaying).toBe(true);
+		await ended;
+		expect(events).toEqual(['songAdd:one', 'songAdd:two', 'songFirst:one', 'songChanged:two', 'queueEnd']);
+		// 3.5 seconds instead of 4, and the silence at the end
+		expect(connection.frames).toBeGreaterThan(170);
+		expect(connection.frames).toBeLessThan(187);
+		expect(errors).toEqual([]);
+	}, 10_000);
+
+	test('opens the next song once, also when it starts without a fade', async () => {
+		const queue = await crossfading();
+		await queue.play('one');
+		await queue.play('two');
+		await playing(queue, 'one');
+		await vi.waitFor(() => expect(youtube.getAudioStream).toHaveBeenCalledTimes(2));
+		queue.skip();
+		await playing(queue, 'two');
+		expect(youtube.getAudioStream).toHaveBeenCalledTimes(2);
+		expect(changes()).toEqual(['songChanged:two']);
+	});
+
+	test('follows changes of the queue', async () => {
+		const opened: Readable[] = [];
+		const queue = await crossfading();
+		youtube.getAudioStream.mockImplementation(async () => {
+			opened.push(Readable.from([audio(100)]));
+			return found({ source: opened.at(-1)!, format: 'webm/opus' as const });
+		});
+		await queue.play('one');
+		await queue.play('two');
+		await playing(queue, 'one');
+		await vi.waitFor(() => expect(opened).toHaveLength(2));
+		await queue.play('three', { index: 0 });
+		await event('songChanged');
+		expect(queue.nowPlaying?.name).toBe('three');
+		expect(opened[1]!.destroyed).toBe(true);
+		queue.clearQueue();
+		queue.leave();
+		await vi.waitFor(() => expect(opened.every((source) => source.destroyed)).toBe(true));
+	}, 10_000);
+
+	test('a song that cannot be opened is reported once, when it is its turn', async () => {
+		const queue = await crossfading({ alternateUploads: false });
+		await queue.play('one');
+		await queue.play('two');
+		await queue.play('three');
+		youtube.getAudioStream.mockImplementation(async (id) => {
+			if (id.startsWith('two')) throw new Error('blocked');
+			return found({ source: Readable.from([audio(100)]), format: 'webm/opus' as const });
+		});
+		await playing(queue, 'one');
+		await vi.waitFor(() => expect(queue.nowPlaying?.name).toBe('three'), 6_000);
+		expect(errors).toHaveLength(1);
+	}, 10_000);
+
+	test('repeats the queue with fades, and one song without', async () => {
+		const queue = await crossfading();
+		queue.setRepeatMode(RepeatMode.QUEUE);
+		await queue.play('one');
+		await queue.play('two');
+		await event('songChanged');
+		await event('songChanged');
+		expect(changes()).toEqual(['songChanged:two', 'songChanged:one']);
+		expect(queue.songs.map(({ name }) => name)).toEqual(['one', 'two']);
+		queue.setRepeatMode(RepeatMode.SONG);
+		await event('songChanged');
+		expect(changes().at(-1)).toBe('songChanged:one');
+		expect(queue.songs).toHaveLength(2);
+		expect(errors).toEqual([]);
+	}, 15_000);
+
+	test('skips, stops and seeks while fading', async () => {
+		const queue = await crossfading();
+		for (const name of ['one', 'two', 'three']) await queue.play(name);
+		await event('songChanged');
+		expect(await queue.seek(500)).toBe(true);
+		await playing(queue, 'two');
+		queue.skip();
+		await playing(queue, 'three');
+		expect(changes()).toEqual(['songChanged:two', 'songChanged:three']);
+		const ended = event('queueEnd');
+		queue.stop();
+		await ended;
+		expect(queue.songs).toEqual([]);
+		expect(errors).toEqual([]);
+	}, 10_000);
+
+	test('listeners can stop the queue when the song changes', async () => {
+		const queue = await crossfading();
+		await queue.play('one');
+		await queue.play('two');
+		player.once('songChanged', () => queue.stop());
+		await event('queueEnd');
+		expect(queue.songs).toEqual([]);
+	}, 10_000);
+
+	test('can be changed at any time, within limits', async () => {
+		const queue = await crossfading({ crossfade: 0 });
+		expect(queue.crossfade).toBe(0);
+		expect(queue.setCrossfade(5_000)).toBe(true);
+		expect(queue.crossfade).toBe(5_000);
+		for (const bad of [-1, Number.NaN, 60_000]) expect(queue.setCrossfade(bad)).toBe(false);
+	});
+
+	test('turned off, nothing is opened early', async () => {
+		const queue = await crossfading({ crossfade: 0 });
+		await queue.play('one');
+		await queue.play('two');
+		await playing(queue, 'one');
+		await vi.waitFor(() => expect(connection.frames).toBeGreaterThan(50), 3_000);
+		expect(youtube.getAudioStream).toHaveBeenCalledOnce();
+	});
+});
+
 describe('fallbacks', () => {
 	test('plays another upload when the requested one is unavailable', async () => {
 		const wanted = video('Artist Song', { id: 'wanted_____', url: 'https://www.youtube.com/watch?v=wanted_____' });

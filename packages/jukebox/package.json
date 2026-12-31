@@ -1,6 +1,6 @@
 {
   "name": "@jadestudios/jukebox",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Framework for music commands in discord.js v14 bots",
   "license": "MIT",
   "author": "thenerdoflight",

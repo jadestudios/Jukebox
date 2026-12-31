@@ -584,7 +584,10 @@ export class Networking extends EventEmitter {
 				const payload = this.state.dave.processProposals(message.payload, this.state.connectionData.connectedClients);
 				if (payload) this.state.ws.sendBinaryMessage(VoiceOpcodes.DaveMlsCommitWelcome, payload);
 			} else if (message.op === VoiceOpcodes.DaveMlsAnnounceCommitTransition) {
-				const { transitionId, success } = this.state.dave.processCommit(message.payload);
+				const { transitionId, success } = this.state.dave.processCommit(
+					message.payload,
+					this.state.connectionData.connectedClients,
+				);
 				if (success) {
 					if (transitionId === 0) this.emit('transitioned', transitionId);
 					else
@@ -594,7 +597,10 @@ export class Networking extends EventEmitter {
 						});
 				}
 			} else if (message.op === VoiceOpcodes.DaveMlsWelcome) {
-				const { transitionId, success } = this.state.dave.processWelcome(message.payload);
+				const { transitionId, success } = this.state.dave.processWelcome(
+					message.payload,
+					this.state.connectionData.connectedClients,
+				);
 				if (success) {
 					if (transitionId === 0) this.emit('transitioned', transitionId);
 					else
@@ -665,12 +671,14 @@ export class Networking extends EventEmitter {
 	 * Calling this method while there is already a prepared audio packet that has not yet been dispatched
 	 * will overwrite the existing audio packet. This should be avoided.
 	 * @param opusPacket - The Opus packet to encrypt
-	 * @returns The audio packet that was prepared
+	 * @returns The audio packet that was prepared, or `undefined` if nothing can be sent at the moment
 	 */
 	public prepareAudioPacket(opusPacket: Buffer) {
 		const state = this.state;
 		if (state.code !== NetworkingStatusCode.Ready) return;
-		state.preparedPacket = this.createAudioPacket(opusPacket, state.connectionData, state.dave);
+		const packet = state.dave ? state.dave.encrypt(opusPacket) : opusPacket;
+		// Without a key the packet is skipped, since it must not be sent unencrypted
+		state.preparedPacket = packet ? this.createAudioPacket(packet, state.connectionData) : undefined;
 		return state.preparedPacket;
 	}
 
@@ -735,9 +743,8 @@ export class Networking extends EventEmitter {
 	 *
 	 * @param opusPacket - The Opus packet to prepare
 	 * @param connectionData - The current connection data of the instance
-	 * @param daveSession - The DAVE session to use for encryption
 	 */
-	private createAudioPacket(opusPacket: Buffer, connectionData: ConnectionData, daveSession?: DAVESession) {
+	private createAudioPacket(opusPacket: Buffer, connectionData: ConnectionData) {
 		const rtpHeader = Buffer.alloc(12);
 		rtpHeader[0] = 0x80;
 		rtpHeader[1] = RTP_OPUS_PAYLOAD_TYPE;
@@ -749,7 +756,7 @@ export class Networking extends EventEmitter {
 		rtpHeader.writeUIntBE(ssrc, 8, 4);
 
 		rtpHeader.copy(nonce, 0, 0, 12);
-		return Buffer.concat([rtpHeader, ...this.encryptOpusPacket(opusPacket, connectionData, rtpHeader, daveSession)]);
+		return Buffer.concat([rtpHeader, ...this.encryptOpusPacket(opusPacket, connectionData, rtpHeader)]);
 	}
 
 	/**
@@ -757,17 +764,13 @@ export class Networking extends EventEmitter {
 	 *
 	 * @param opusPacket - The Opus packet to encrypt
 	 * @param connectionData - The current connection data of the instance
-	 * @param daveSession - The DAVE session to use for encryption
 	 */
 	private encryptOpusPacket(
 		opusPacket: Buffer,
 		connectionData: ConnectionData,
 		additionalData: Buffer,
-		daveSession?: DAVESession,
 	) {
 		const { secretKey, encryptionMode } = connectionData;
-
-		const packet = daveSession?.encrypt(opusPacket) ?? opusPacket;
 
 		// Both supported encryption methods want the nonce to be an incremental integer
 		connectionData.nonce++;
@@ -783,14 +786,14 @@ export class Networking extends EventEmitter {
 				const cipher = crypto.createCipheriv('aes-256-gcm', secretKey, connectionData.nonceBuffer);
 				cipher.setAAD(additionalData);
 
-				encrypted = Buffer.concat([cipher.update(packet), cipher.final(), cipher.getAuthTag()]);
+				encrypted = Buffer.concat([cipher.update(opusPacket), cipher.final(), cipher.getAuthTag()]);
 
 				return [encrypted, noncePadding];
 			}
 
 			case 'aead_xchacha20_poly1305_rtpsize': {
 				encrypted = xchacha20poly1305.encrypt(
-					packet,
+					opusPacket,
 					additionalData,
 					connectionData.nonceBuffer,
 					secretKey,
